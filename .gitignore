@@ -50,3 +50,24 @@ CLAUDE.md
 # Local raw data and large audio assets
 /data
 /public/audio
+
+PLAN.md
+ANTIGRAVITY-MASTER-PLAN.md
+IMPLEMENTATION_GAPS.md
+
+# Uploads
+/public/uploads
+
+# Test and debug temporary files
+/test.ts
+/test2.ts
+/test_query.js
+/debug.js
+/error_log.txt
+/scan_debug.json
+/temp_bond.txt
+*.log
+
+# Document samples (docx, pdf)
+*.docx
+*.pdf
