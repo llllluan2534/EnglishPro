@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
-import { useEditor, EditorContent, type Editor } from '@tiptap/react'
+import { useCallback, useRef, useEffect, useState } from 'react'
+import { useEditor, EditorContent, type Editor, Node } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import Highlight from '@tiptap/extension-highlight'
@@ -9,17 +9,122 @@ import TextAlign from '@tiptap/extension-text-align'
 import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
-import { TextStyle } from '@tiptap/extension-text-style'
-import { Color } from '@tiptap/extension-text-style'
-import { useUpload } from '@/hooks/useUpload'
+import { TextStyle, Color } from '@tiptap/extension-text-style'
 import {
   Bold, Italic, Underline as UnderlineIcon, Code,
   Heading1, Heading2, Heading3,
   List, ListOrdered, Quote, Minus, Undo, Redo,
   AlignLeft, AlignCenter, AlignRight,
-  Highlighter, Link2, ImageIcon, Loader2,
+  Highlighter, Link2, ImageIcon, Loader2, Table,
+  Plus, Trash2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useUpload } from '@/hooks/useUpload'
+import { sanitizeTableHtml } from '@/lib/sanitizeTableHtml'
+
+// --- Custom Native Table Extensions cho TipTap không cần cài thêm module ngoài ---
+export const CustomTable = Node.create({
+  name: 'table',
+  group: 'block',
+  content: 'tableRow+',
+  isolating: true,
+  parseHTML() {
+    return [
+      {
+        tag: 'table',
+        getAttrs: (dom) => {
+          if (typeof dom === 'string') return null
+          const el = dom as HTMLElement
+          // Tìm số lượng cột lớn nhất trong các hàng
+          const rows = Array.from(el.querySelectorAll('tr'))
+          let maxCols = 0
+          rows.forEach((r) => {
+            const count = r.querySelectorAll('th, td').length
+            if (count > maxCols) maxCols = count
+          })
+          // Nếu có các hàng bị thiếu cột (ví dụ 3 hàng chỉ có 2 cột so với 3 cột) -> tự động xóa hẳn các hàng này
+          if (maxCols > 1) {
+            rows.forEach((r) => {
+              const count = r.querySelectorAll('th, td').length
+              if (count < maxCols) {
+                r.remove()
+              }
+            })
+          }
+          return null
+        },
+      },
+    ]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'table',
+      {
+        ...HTMLAttributes,
+        class: cn(
+          'w-full border-collapse my-4 border-2 border-[#1D2B4F] bg-[#FFFDF7] shadow-[4px_4px_0_#1D2B4F]',
+          HTMLAttributes.class
+        ),
+      },
+      0,
+    ]
+  },
+})
+
+export const CustomTableRow = Node.create({
+  name: 'tableRow',
+  content: '(tableCell | tableHeader)*',
+  parseHTML() {
+    return [{ tag: 'tr' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['tr', { ...HTMLAttributes, class: cn('border-b border-[#D8CDAE] even:bg-[#FBF6EC] hover:bg-[#F3E9CF]/60 transition-colors', HTMLAttributes.class) }, 0]
+  },
+})
+
+export const CustomTableHeader = Node.create({
+  name: 'tableHeader',
+  content: 'inline*',
+  isolating: true,
+  parseHTML() {
+    return [{ tag: 'th' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'th',
+      {
+        ...HTMLAttributes,
+        class: cn(
+          'bg-[#1D2B4F] text-[#FBF6EC] font-mono font-bold text-xs uppercase tracking-wider text-left p-3 border border-[#3A4A72] min-h-[40px]',
+          HTMLAttributes.class
+        ),
+      },
+      0,
+    ]
+  },
+})
+
+export const CustomTableCell = Node.create({
+  name: 'tableCell',
+  content: 'inline*',
+  isolating: true,
+  parseHTML() {
+    return [{ tag: 'td' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'td',
+      {
+        ...HTMLAttributes,
+        class: cn(
+          'p-3 border border-[#D8CDAE] text-[#1D2B4F] text-sm leading-relaxed min-w-[70px] min-h-[40px] align-top bg-inherit focus:outline-2 focus:outline-[#C1432E] focus:bg-[#FFF4D6]',
+          HTMLAttributes.class
+        ),
+      },
+      0,
+    ]
+  },
+})
 
 interface RichTextEditorProps {
   content?: string
@@ -50,8 +155,8 @@ function ToolBtn({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 transition-all hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed',
-        active && 'bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700'
+        'w-8 h-8 flex items-center justify-center text-[#1D2B4F] transition-all hover:bg-[#E7DEC9] disabled:opacity-30 disabled:cursor-not-allowed border border-transparent',
+        active && 'bg-[#1D2B4F] text-white border-[#1D2B4F] shadow-[1px_1px_0_#C1432E]'
       )}
     >
       {children}
@@ -61,13 +166,133 @@ function ToolBtn({
 
 // --- Divider ---
 function Divider() {
-  return <div className="w-px h-5 bg-slate-200 mx-1 shrink-0" />
+  return <div className="w-px h-5 bg-[#D8CDAE] mx-1 shrink-0" />
+}
+
+// --- Table Picker: chọn số cột × số hàng bằng lưới (phong cách vintage của project) ---
+const PICKER_COLS = 8
+const PICKER_ROWS = 8
+
+function TablePicker({ onPick }: { onPick: (cols: number, rows: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const [hover, setHover] = useState<{ c: number; r: number }>({ c: 0, r: 0 })
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as globalThis.Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const pick = (c: number, r: number) => {
+    setOpen(false)
+    setHover({ c: 0, r: 0 })
+    onPick(c, r)
+  }
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <ToolBtn onClick={() => setOpen((o) => !o)} active={open} title="Chèn bảng">
+        <Table size={15} />
+      </ToolBtn>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-2 z-30 p-3 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F] animate-in fade-in slide-in-from-top-1">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#6B7A94] mb-2 whitespace-nowrap">
+            Chọn kích thước bảng
+          </p>
+          <div
+            className="grid gap-[3px]"
+            style={{ gridTemplateColumns: `repeat(${PICKER_COLS}, 1.25rem)` }}
+            onMouseLeave={() => setHover({ c: 0, r: 0 })}
+          >
+            {Array.from({ length: PICKER_ROWS * PICKER_COLS }, (_, i) => {
+              const r = Math.floor(i / PICKER_COLS) + 1
+              const c = (i % PICKER_COLS) + 1
+              const on = c <= hover.c && r <= hover.r
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={`${c} cột × ${r} hàng`}
+                  onMouseEnter={() => setHover({ c, r })}
+                  onFocus={() => setHover({ c, r })}
+                  onClick={() => pick(c, r)}
+                  className={cn(
+                    'w-5 h-5 border transition-colors',
+                    on ? 'bg-[#E3A73B] border-[#1D2B4F]' : 'bg-white border-[#D8CDAE] hover:border-[#1D2B4F]'
+                  )}
+                />
+              )
+            })}
+          </div>
+          <p className="mt-2 font-mono text-xs font-bold text-[#1D2B4F] text-center min-h-[1rem]">
+            {hover.c > 0 ? (
+              <>
+                <span className="text-[#C1432E]">{hover.c}</span> cột ×{' '}
+                <span className="text-[#C1432E]">{hover.r}</span> hàng
+              </>
+            ) : (
+              <span className="text-[#6B7A94] font-normal">Di chuột để chọn</span>
+            )}
+          </p>
+        </div>
+      )}
+    </div>
+  )
 }
 
 // --- Main Toolbar ---
 function Toolbar({ editor }: { editor: Editor }) {
   const { upload } = useUpload()
   const imageInputRef = useRef<HTMLInputElement>(null)
+
+  const insertTable = useCallback(
+    (cols: number, rows: number) => {
+      let headerCells = ''
+      for (let c = 0; c < cols; c++) headerCells += '<th></th>'
+
+      let bodyRows = ''
+      for (let r = 0; r < rows - 1; r++) {
+        let rowCells = ''
+        for (let c = 0; c < cols; c++) rowCells += '<td></td>'
+        bodyRows += `<tr>${rowCells}</tr>`
+      }
+
+      // HTML phải liền mạch, không xuống dòng/khoảng trắng giữa các thẻ,
+      // nếu không ProseMirror sẽ bọc khoảng trắng đó thành các hàng 1 ô thừa.
+      const tableHtml = `<table><tr>${headerCells}</tr>${bodyRows}</table><p></p>`
+      editor.chain().focus().insertContent(tableHtml, { parseOptions: { preserveWhitespace: false } }).run()
+
+      // Tự động đặt con trỏ vào ngay ô đầu tiên của bảng vừa tạo để thanh tác vụ xuất hiện liền lập tức
+      setTimeout(() => {
+        const { state } = editor.view
+        let firstCellPos = -1
+        state.doc.descendants((node, pos) => {
+          if (firstCellPos !== -1) return false
+          if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') {
+            firstCellPos = pos + 1
+            return false
+          }
+        })
+        if (firstCellPos !== -1) {
+          editor.commands.setTextSelection(firstCellPos)
+          editor.commands.focus()
+        }
+      }, 30)
+    },
+    [editor]
+  )
 
   const handleImageUpload = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,7 +321,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   }, [editor])
 
   return (
-    <div className="flex flex-wrap items-center gap-0.5 p-2 border-b border-slate-200 bg-slate-50/80 rounded-t-[1.25rem]">
+    <div className="flex flex-wrap items-center gap-1 p-2 border-b-2 border-[#1D2B4F] bg-[#FBF6EC]">
       {/* History */}
       <ToolBtn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Hoàn tác (Ctrl+Z)">
         <Undo size={15} />
@@ -183,6 +408,206 @@ function Toolbar({ editor }: { editor: Editor }) {
         className="hidden"
         onChange={handleImageUpload}
       />
+
+      <Divider />
+
+      {/* Table Action: chọn kích thước bảng bằng lưới, tạo bảng trắng không điền sẵn chữ mẫu */}
+      <TablePicker onPick={insertTable} />
+    </div>
+  )
+}
+
+// --- Thanh điều khiển bảng nổi ngay tại chỗ (Floating Table Bubble Bar) ---
+function TableInplaceControls({
+  editor,
+  pasteDirection,
+  onToggleDirection,
+}: {
+  editor: Editor
+  pasteDirection: 'horizontal' | 'vertical'
+  onToggleDirection: () => void
+}) {
+  let hasTableInDoc = false
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === 'table') {
+      hasTableInDoc = true
+      return false
+    }
+  })
+
+  const isInsideTable = editor.isActive('table') || editor.isActive('tableRow') || editor.isActive('tableCell') || editor.isActive('tableHeader')
+
+  // Hiển thị thanh tác vụ ngay khi có bảng trong bài học hoặc khi con trỏ ở trong bảng
+  if (!isInsideTable && !hasTableInDoc) return null
+
+  // Tìm bảng cha hiện tại
+  const getTableContext = () => {
+    const { state } = editor.view
+    const { $from } = state.selection
+    let tableNode: any = null
+    let tablePos = -1
+    let currentRowNode: any = null
+    let currentRowPos = -1
+
+    for (let d = $from.depth; d > 0; d--) {
+      const node = $from.node(d)
+      if (node.type.name === 'tableRow' && !currentRowNode) {
+        currentRowNode = node
+        currentRowPos = $from.before(d)
+      }
+      if (node.type.name === 'table') {
+        tableNode = node
+        tablePos = $from.before(d)
+      }
+    }
+
+    // Nếu con trỏ chưa focus vào bảng nhưng editor đã có bảng (ví dụ vừa tạo bảng xong)
+    if (!tableNode) {
+      state.doc.descendants((node, pos) => {
+        if (node.type.name === 'table' && !tableNode) {
+          tableNode = node
+          tablePos = pos
+          if (node.childCount > 0) {
+            currentRowNode = node.lastChild
+            let currentOffset = pos + 1
+            node.forEach((child) => {
+              if (child === currentRowNode) {
+                currentRowPos = currentOffset
+              }
+              currentOffset += child.nodeSize
+            })
+          }
+          return false
+        }
+      })
+    }
+
+    return { tableNode, tablePos, currentRowNode, currentRowPos }
+  }
+
+  // Thêm hàng mới: Đảm bảo hàng mới có đúng số lượng ô bằng số cột lớn nhất của bảng
+  const addRow = () => {
+    const { state, dispatch } = editor.view
+    const { tableNode, currentRowNode, currentRowPos } = getTableContext()
+    if (!currentRowNode || currentRowPos === -1) return
+
+    // Tìm số cột chuẩn (số ô lớn nhất trong các hàng của bảng)
+    let maxCols = currentRowNode.childCount
+    if (tableNode) {
+      tableNode.forEach((row: any) => {
+        if (row.childCount > maxCols) maxCols = row.childCount
+      })
+    }
+
+    const cells = []
+    for (let i = 0; i < maxCols; i++) {
+      cells.push(state.schema.nodes.tableCell.create(null))
+    }
+    const newRow = state.schema.nodes.tableRow.create(null, cells)
+    const tr = state.tr.insert(currentRowPos + currentRowNode.nodeSize, newRow)
+    dispatch(tr)
+  }
+
+  // Thêm 1 cột mới cho toàn bộ các hàng trong bảng
+  const addCol = () => {
+    const { state, dispatch } = editor.view
+    const { tableNode, tablePos } = getTableContext()
+    if (!tableNode || tablePos === -1) return
+
+    let tr = state.tr
+    let currentOffset = tablePos + 1
+    tableNode.forEach((row: any, offset: number, index: number) => {
+      const isHeader = index === 0
+      const cellType = isHeader ? state.schema.nodes.tableHeader : state.schema.nodes.tableCell
+      const newCell = cellType.create(null)
+      const insertAt = currentOffset + row.nodeSize - 1
+      tr = tr.insert(insertAt, newCell)
+      currentOffset += row.nodeSize + newCell.nodeSize
+    })
+    dispatch(tr)
+  }
+
+  // Xóa hàng: Xóa hàng hiện tại hoặc tự động làm sạch sạch sẽ các hàng thiếu cột
+  const deleteRow = () => {
+    const currentHtml = editor.getHTML()
+    const cleaned = sanitizeTableHtml(currentHtml)
+    if (cleaned !== currentHtml) {
+      editor.commands.setContent(cleaned, { emitUpdate: true })
+      return
+    }
+
+    // Nếu các hàng đã đồng đều, xóa hàng đang đặt trỏ chuột
+    const { state, dispatch } = editor.view
+    const { currentRowNode, currentRowPos } = getTableContext()
+    if (currentRowPos !== -1 && currentRowNode) {
+      const tr = state.tr.delete(currentRowPos, currentRowPos + currentRowNode.nodeSize)
+      dispatch(tr)
+      editor.commands.focus()
+    }
+  }
+
+  // Xóa toàn bộ bảng
+  const deleteTable = () => {
+    const { state, dispatch } = editor.view
+    const { tableNode, tablePos } = getTableContext()
+    if (tablePos !== -1 && tableNode) {
+      if (window.confirm('Xóa toàn bộ bảng này?')) {
+        const tr = state.tr.delete(tablePos, tablePos + tableNode.nodeSize)
+        dispatch(tr)
+      }
+    }
+  }
+
+  return (
+    <div className="sticky bottom-3 left-1/2 -translate-x-1/2 z-20 mx-auto w-fit flex items-center gap-1.5 px-3 py-1.5 bg-[#1D2B4F] text-white border-2 border-[#1D2B4F] shadow-[3px_3px_0_#C1432E] text-xs font-mono font-bold animate-in fade-in slide-in-from-bottom-2">
+      <span className="text-[#E7DEC9] text-[11px] mr-1 flex items-center gap-1">
+        <Table size={12} className="text-[#E3A73B]" /> Thao tác bảng:
+      </span>
+      <button
+        type="button"
+        onClick={onToggleDirection}
+        className={cn(
+          'px-2 py-0.5 border transition-all flex items-center gap-1 text-[11px] font-mono cursor-pointer',
+          pasteDirection === 'horizontal'
+            ? 'bg-[#FEF3C7] text-[#D97706] border-[#D97706] shadow-sm font-bold'
+            : 'bg-[#E0E7FF] text-[#4338CA] border-[#4338CA] shadow-sm font-bold'
+        )}
+        title="Nhấp để chuyển đổi: Dán ngang (trải đều qua các cột) hoặc Dán dọc (xuống từng hàng)"
+      >
+        {pasteDirection === 'horizontal' ? '➡️ Dán ngang (theo hàng)' : '⬇️ Dán dọc (theo cột)'}
+      </button>
+      <button
+        type="button"
+        onClick={addRow}
+        className="px-2 py-0.5 bg-[#FFFDF7] text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1"
+        title="Thêm hàng mới ngay bên dưới với đầy đủ cột"
+      >
+        <Plus size={11} /> + Hàng
+      </button>
+      <button
+        type="button"
+        onClick={addCol}
+        className="px-2 py-0.5 bg-[#FFFDF7] text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1"
+        title="Thêm 1 cột mới vào bảng"
+      >
+        <Plus size={11} /> + Cột
+      </button>
+      <button
+        type="button"
+        onClick={deleteRow}
+        className="px-2 py-0.5 bg-[#F3DAD3] text-[#C1432E] hover:bg-[#EAA] transition-all flex items-center gap-1"
+        title="Xóa hàng đang chọn & Tự động quét dọn tất cả các hàng thiếu cột"
+      >
+        - Hàng
+      </button>
+      <button
+        type="button"
+        onClick={deleteTable}
+        className="p-1 text-[#F3DAD3] hover:text-white transition-all ml-1"
+        title="Xóa toàn bộ bảng"
+      >
+        <Trash2 size={13} />
+      </button>
     </div>
   )
 }
@@ -195,10 +620,167 @@ export default function RichTextEditor({
   className,
   minHeight = 300,
 }: RichTextEditorProps) {
+  // Luôn làm sạch HTML trước khi nạp vào editor để 3 hàng thiếu cột bị xóa sạch ngay từ đầu
+  const sanitizedInitialContent = sanitizeTableHtml(content)
+  const isInternalUpdateRef = useRef(false)
+
+  // Chế độ dán trong bảng: 'horizontal' (Dán ngang qua các cột) hoặc 'vertical' (Dán dọc xuống các hàng)
+  // Mặc định là 'horizontal' để đáp ứng đúng nhu cầu copy table ngang từ web/tài liệu
+  const [pasteDirection, setPasteDirection] = useState<'horizontal' | 'vertical'>('horizontal')
+  const pasteDirectionRef = useRef<'horizontal' | 'vertical'>('horizontal')
+  useEffect(() => {
+    pasteDirectionRef.current = pasteDirection
+  }, [pasteDirection])
+
+  // Hàm trích xuất dữ liệu dạng bảng/danh sách từ clipboard
+  const extractClipboardData = (
+    clipboardData: DataTransfer,
+    isInsideTable: boolean
+  ): { matrix: string[][]; isExplicitTable: boolean } | null => {
+    let html = clipboardData.getData('text/html') || ''
+    const text = clipboardData.getData('text/plain') || ''
+
+    // 1. Chuẩn hóa HTML: Nếu HTML chứa <tr>, <td>, <th> hoặc <tbody> nhưng thiếu thẻ <table> bao ngoài
+    // (rất phổ biến khi chọn và copy 1 hàng từ web/Chrome) -> tự động bọc <table> để DOMParser nhận diện đúng
+    if (html && (html.includes('<tr') || html.includes('<td') || html.includes('<th') || html.includes('<tbody'))) {
+      if (!html.includes('<table')) {
+        if (!html.includes('<tr')) {
+          html = `<table><tr>${html}</tr></table>`
+        } else {
+          html = `<table>${html}</table>`
+        }
+      }
+    }
+
+    // 2. Kiểm tra HTML table (thẻ <table> chuẩn từ Word, Excel, Web)
+    if (html && html.includes('<table')) {
+      try {
+        const parser = new DOMParser()
+        const doc = parser.parseFromString(html, 'text/html')
+        const table = doc.querySelector('table')
+        if (table) {
+          const rows = Array.from(table.querySelectorAll('tr'))
+          if (rows.length > 0) {
+            const matrix: string[][] = []
+            for (const row of rows) {
+              const cells = Array.from(row.querySelectorAll(':scope > th, :scope > td'))
+              if (cells.length > 0) {
+                const rowValues = cells.map((cell) => {
+                  return (cell.textContent || '')
+                    .trim()
+                    .replace(/[\r\n]+/g, ' ')
+                    .replace(/\s+/g, ' ')
+                })
+                matrix.push(rowValues)
+              }
+            }
+            if (matrix.length > 0 && matrix.some((r) => r.length > 0)) {
+              return { matrix, isExplicitTable: true }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[TABLE_HTML_PARSE_ERROR]', err)
+      }
+    }
+
+    // 3. Kiểm tra nếu có Plain Text
+    if (text) {
+      const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
+      // Lọc bỏ các dòng bản quyền chèn tự động của loigiaihay, vietjack, tuyensinh247...
+      const filteredLines = rawLines
+        .map((l) => l.trim())
+        .filter((l) => {
+          if (!l) return false
+          const lower = l.toLowerCase()
+          if (
+            lower.startsWith('xem thêm tại:') ||
+            lower.startsWith('xem chi tiết tại:') ||
+            lower.startsWith('nguồn:') ||
+            lower.startsWith('source:')
+          ) {
+            return false
+          }
+          return true
+        })
+
+      if (filteredLines.length > 0) {
+        // 3A. Nếu có ký tự tab \t (Excel, Google Sheets dạng TSV)
+        if (filteredLines.some((l) => l.includes('\t'))) {
+          const matrix = filteredLines.map((line) =>
+            line.split('\t').map((c) => c.trim().replace(/[\r\n]+/g, ' '))
+          )
+          return { matrix, isExplicitTable: true }
+        }
+
+        // 3B. Nếu là Markdown Table (| Col 1 | Col 2 |)
+        if (filteredLines.some((l) => l.includes('|'))) {
+          const matrix: string[][] = []
+          for (const line of filteredLines) {
+            if (/^\|?(\s*:?-+:?\s*\|?)+$/.test(line)) continue
+            const cols = line.split('|').map((c) => c.trim())
+            if (cols[0] === '') cols.shift()
+            if (cols[cols.length - 1] === '') cols.pop()
+            if (cols.length > 0) matrix.push(cols)
+          }
+          if (matrix.length > 0 && matrix.some((r) => r.length > 1)) {
+            return { matrix, isExplicitTable: true }
+          }
+        }
+
+        // 3C. Nếu người dùng ĐANG Ở TRONG BẢNG:
+        if (isInsideTable) {
+          // Mặc định 'horizontal' (Dán ngang): Tất cả các mục được xếp trải đều qua các CỘT trên CÙNG 1 HÀNG!
+          if (pasteDirectionRef.current === 'horizontal') {
+            return { matrix: [filteredLines], isExplicitTable: false }
+          } else {
+            // 'vertical' (Dán dọc): Mỗi mục thành 1 hàng đi xuống
+            return { matrix: filteredLines.map((line) => [line]), isExplicitTable: false }
+          }
+        }
+      }
+    }
+
+    // 4. Nếu đang ở trong bảng và clipboard là HTML chứa <p>, <li>, <div> (copy trực tiếp từ website)
+    if (isInsideTable && html) {
+      try {
+        const parser = new DOMParser()
+        const doc = parser.parseFromString(html, 'text/html')
+        const items = Array.from(doc.querySelectorAll('p, li, div'))
+        const lines = items
+          .map((el) => (el.textContent || '').trim())
+          .filter((t) => {
+            if (!t) return false
+            const lower = t.toLowerCase()
+            return (
+              !lower.startsWith('xem thêm tại:') &&
+              !lower.startsWith('xem chi tiết tại:') &&
+              !lower.startsWith('nguồn:')
+            )
+          })
+        if (lines.length > 0) {
+          if (pasteDirectionRef.current === 'horizontal') {
+            return { matrix: [lines], isExplicitTable: false }
+          } else {
+            return { matrix: lines.map((l) => [l]), isExplicitTable: false }
+          }
+        }
+      } catch (e) {}
+    }
+
+    return null
+  }
+
   const editor = useEditor({
     immediatelyRender: false, // Tránh SSR hydration mismatch
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        // Tắt link và underline trong StarterKit v3 nếu có để tránh duplicate với extension độc lập
+        // @ts-ignore TipTap v3 StarterKit bundle
+        link: false,
+        // @ts-ignore
+        underline: false,
+      }),
       Underline,
       Highlight.configure({ multicolor: false }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
@@ -207,42 +789,215 @@ export default function RichTextEditor({
       Placeholder.configure({ placeholder }),
       TextStyle,
       Color,
+      CustomTable,
+      CustomTableRow,
+      CustomTableHeader,
+      CustomTableCell,
     ],
-    content,
+    content: sanitizedInitialContent,
     editorProps: {
       attributes: {
         class: cn(
-          'prose prose-slate max-w-none focus:outline-none px-6 py-4',
-          'prose-headings:font-bold prose-headings:text-slate-800',
-          'prose-p:text-slate-700 prose-p:leading-relaxed',
-          'prose-a:text-blue-600 prose-a:underline',
-          'prose-blockquote:border-l-blue-400 prose-blockquote:text-slate-500',
-          'prose-code:bg-slate-100 prose-code:rounded prose-code:px-1 prose-code:text-blue-700',
-          'prose-img:rounded-2xl prose-img:shadow-md prose-img:max-w-full',
-          'prose-mark:bg-yellow-200 prose-mark:rounded prose-mark:px-0.5'
+          'prose max-w-none focus:outline-none px-6 py-4 font-sans text-sm leading-relaxed',
+          'prose-headings:font-serif prose-headings:font-bold prose-headings:text-[#1D2B4F]',
+          'prose-p:text-[#1D2B4F]',
+          'prose-a:text-[#C1432E] prose-a:underline hover:prose-a:text-[#1D2B4F]',
+          'prose-blockquote:border-l-2 prose-blockquote:border-[#C1432E] prose-blockquote:bg-[#FBF6EC] prose-blockquote:py-1 prose-blockquote:px-4 prose-blockquote:italic prose-blockquote:text-[#6B7A94]',
+          'prose-code:bg-[#E7DEC9] prose-code:font-mono prose-code:px-1.5 prose-code:py-0.5 prose-code:text-[#C1432E] prose-code:text-xs',
+          'prose-img:border-2 prose-img:border-[#1D2B4F] prose-img:shadow-[4px_4px_0_#1D2B4F] prose-img:max-w-full',
+          'prose-mark:bg-[#E3A73B]/30 prose-mark:px-1',
+          'prose-table:border-collapse prose-table:w-full prose-table:my-4 prose-table:border-2 prose-table:border-[#1D2B4F] prose-table:bg-[#FFFDF7] prose-table:shadow-[4px_4px_0_#1D2B4F]',
+          'prose-th:bg-[#1D2B4F] prose-th:text-[#FBF6EC] prose-th:font-mono prose-th:font-bold prose-th:text-xs prose-th:uppercase prose-th:tracking-wider prose-th:p-3 prose-th:border prose-th:border-[#3A4A72] prose-th:text-left',
+          'prose-td:border prose-td:border-[#D8CDAE] prose-td:p-3 prose-td:text-sm prose-td:text-[#1D2B4F]'
         ),
+      },
+      handlePaste(view, event) {
+        const clipboardData = event.clipboardData
+        if (!clipboardData) return false
+
+        const { state, dispatch } = view
+        const { selection } = state
+        const { $from } = selection
+
+        // Kiểm tra xem vị trí con trỏ hiện tại có đang nằm trong Table Cell không
+        let cellDepth = -1
+        for (let d = $from.depth; d > 0; d--) {
+          const node = $from.node(d)
+          if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') {
+            cellDepth = d
+            break
+          }
+        }
+
+        const isInsideTable = cellDepth !== -1
+        const extracted = extractClipboardData(clipboardData, isInsideTable)
+
+        // Nếu ở ngoài bảng và không phải cấu trúc bảng -> để TipTap paste văn bản bình thường
+        if (!isInsideTable && (!extracted || !extracted.isExplicitTable)) {
+          return false
+        }
+
+        if (!extracted || extracted.matrix.length === 0) {
+          return false
+        }
+
+        const tableMatrix = extracted.matrix
+
+        // TRƯỜNG HỢP 1: Con trỏ ĐANG NẰM TRONG một ô của bảng đã có sẵn trong trang soạn bài
+        if (isInsideTable) {
+          event.preventDefault()
+
+          const rowDepth = cellDepth - 1
+          const tableDepth = cellDepth - 2
+          const tableNode = $from.node(tableDepth)
+          const tablePos = $from.before(tableDepth)
+
+          const currentRowIndex = $from.index(tableDepth) // Hàng đang chọn (0-based)
+          const currentColIndex = $from.index(rowDepth)   // Cột đang chọn (0-based)
+
+          const existingRowCount = tableNode.childCount
+          let existingColCount = 0
+          tableNode.forEach((row) => {
+            if (row.childCount > existingColCount) existingColCount = row.childCount
+          })
+
+          const pasteRowCount = tableMatrix.length
+          let pasteColCount = 0
+          tableMatrix.forEach((r) => {
+            if (r.length > pasteColCount) pasteColCount = r.length
+          })
+
+          // Kích thước mới của bảng: tự động mở rộng thêm hàng/cột nếu dữ liệu dán vượt quá kích thước hiện có
+          const finalRowCount = Math.max(existingRowCount, currentRowIndex + pasteRowCount)
+          const finalColCount = Math.max(existingColCount, currentColIndex + pasteColCount)
+
+          // Đọc nội dung hiện có vào lưới 2 chiều
+          const grid: { text: string; isHeader: boolean }[][] = []
+          for (let r = 0; r < finalRowCount; r++) {
+            grid[r] = []
+            const rowNode = r < existingRowCount ? tableNode.child(r) : null
+            for (let c = 0; c < finalColCount; c++) {
+              const isHeader = r === 0
+              let cellText = ''
+              if (rowNode && c < rowNode.childCount) {
+                cellText = rowNode.child(c).textContent || ''
+              }
+              grid[r][c] = { text: cellText, isHeader }
+            }
+          }
+
+          // Dán đè các giá trị từ clipboard vào lưới bắt đầu từ ô (currentRowIndex, currentColIndex)
+          for (let pr = 0; pr < pasteRowCount; pr++) {
+            for (let pc = 0; pc < tableMatrix[pr].length; pc++) {
+              const targetR = currentRowIndex + pr
+              const targetC = currentColIndex + pc
+              if (targetR < finalRowCount && targetC < finalColCount) {
+                grid[targetR][targetC].text = tableMatrix[pr][pc]
+              }
+            }
+          }
+
+          // Dựng lại toàn bộ Table Nodes chuẩn cho ProseMirror
+          const newRowNodes = []
+          for (let r = 0; r < finalRowCount; r++) {
+            const cellNodes = []
+            for (let c = 0; c < finalColCount; c++) {
+              const cell = grid[r][c]
+              const nodeType = cell.isHeader ? state.schema.nodes.tableHeader : state.schema.nodes.tableCell
+              const textNode = cell.text ? state.schema.text(cell.text) : null
+              cellNodes.push(nodeType.create(null, textNode ? [textNode] : []))
+            }
+            newRowNodes.push(state.schema.nodes.tableRow.create(null, cellNodes))
+          }
+
+          const newTableNode = state.schema.nodes.table.create(tableNode.attrs, newRowNodes)
+          const tr = state.tr.replaceWith(tablePos, tablePos + tableNode.nodeSize, newTableNode)
+          dispatch(tr)
+          return true
+        }
+
+        // TRƯỜNG HỢP 2: Con trỏ ĐANG Ở NGOÀI BẢNG (đoạn văn bản bình thường)
+        // Dán bảng bên ngoài vào -> Tự động chèn một bảng mới chuẩn đẹp
+        event.preventDefault()
+        let maxCols = 0
+        tableMatrix.forEach((r) => {
+          if (r.length > maxCols) maxCols = r.length
+        })
+        if (maxCols === 0) return false
+
+        const newRowNodes = []
+        for (let r = 0; r < tableMatrix.length; r++) {
+          const cellNodes = []
+          const isHeader = r === 0
+          for (let c = 0; c < maxCols; c++) {
+            const cellText = tableMatrix[r][c] || ''
+            const nodeType = isHeader ? state.schema.nodes.tableHeader : state.schema.nodes.tableCell
+            const textNode = cellText ? state.schema.text(cellText) : null
+            cellNodes.push(nodeType.create(null, textNode ? [textNode] : []))
+          }
+          newRowNodes.push(state.schema.nodes.tableRow.create(null, cellNodes))
+        }
+
+        const newTableNode = state.schema.nodes.table.create(null, newRowNodes)
+        const tr = state.tr.replaceSelectionWith(newTableNode)
+        dispatch(tr)
+        return true
       },
     },
     onUpdate({ editor }) {
+      isInternalUpdateRef.current = true
       onChange?.(editor.getHTML())
+      setTimeout(() => {
+        isInternalUpdateRef.current = false
+      }, 50)
     },
   })
 
+  // Đồng bộ nội dung khi prop content thay đổi từ bên ngoài (ví dụ khôi phục bản nháp từ localStorage)
+  useEffect(() => {
+    if (!editor || isInternalUpdateRef.current) return
+    const currentHtml = editor.getHTML()
+    if (content !== undefined && content !== currentHtml) {
+      const sanitized = sanitizeTableHtml(content || '')
+      if (editor.isEmpty && sanitized) {
+        editor.commands.setContent(sanitized, { emitUpdate: false })
+      } else if (sanitized !== currentHtml && !editor.isFocused) {
+        editor.commands.setContent(sanitized, { emitUpdate: false })
+      }
+    }
+  }, [editor, content])
+
+  // Khi editor mount: nếu nội dung gốc có hàng thiếu cột (đã bị lọc bỏ), ghi HTML sạch ngược về form
+  // để bản xem trước, bản lưu và DB không còn giữ hàng lỗi.
+  useEffect(() => {
+    if (!editor) return
+    if (sanitizedInitialContent !== content) {
+      onChange?.(editor.getHTML())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor])
+
   if (!editor) {
     return (
-      <div className={cn('border border-slate-200 rounded-[1.25rem] bg-white flex items-center justify-center', className)} style={{ minHeight }}>
-        <Loader2 className="animate-spin text-slate-400" size={24} />
+      <div className={cn('border-2 border-[#1D2B4F] bg-[#FFFDF7] flex items-center justify-center shadow-[4px_4px_0_#1D2B4F]', className)} style={{ minHeight }}>
+        <Loader2 className="animate-spin text-[#C1432E]" size={24} />
       </div>
     )
   }
 
   return (
-    <div className={cn('border border-slate-200 rounded-[1.25rem] bg-white overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-blue-500/30 focus-within:border-blue-300 transition-all', className)}>
+    <div className={cn('border-2 border-[#1D2B4F] bg-[#FFFDF7] shadow-[4px_4px_0_#1D2B4F] overflow-hidden transition-all relative', className)}>
       <Toolbar editor={editor} />
       <EditorContent
         editor={editor}
         style={{ minHeight }}
-        className="overflow-auto"
+        className="overflow-auto bg-[#FFFDF7]"
+      />
+      {/* Thanh điều khiển nổi ngay dưới bảng khi đang thao tác */}
+      <TableInplaceControls
+        editor={editor}
+        pasteDirection={pasteDirection}
+        onToggleDirection={() => setPasteDirection((d) => (d === 'horizontal' ? 'vertical' : 'horizontal'))}
       />
     </div>
   )

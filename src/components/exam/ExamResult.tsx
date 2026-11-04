@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Trophy, CheckCircle, XCircle, Clock, RotateCcw, ArrowLeft, Award, HelpCircle } from 'lucide-react'
 import confetti from 'canvas-confetti'
+import FormattedText from '@/components/common/FormattedText'
 
 export interface ExamResultData {
   id: string
@@ -32,6 +33,7 @@ export interface ExamResultData {
     options: { id: string | number; text: string; order: number; isCorrect?: boolean }[]
     selectedOptionId?: string | number | null
     selectedOptionText?: string | null
+    studentAnswerText?: string | null
     correctOptionId?: string | number | null
     correctOptionText?: string | null
     isCorrect?: boolean | null
@@ -249,7 +251,9 @@ export default function ExamResult({ data }: ExamResultProps) {
                         {content.passageTitle}
                       </div>
                     )}
-                    <div className="whitespace-pre-line">{passage}</div>
+                    <div className="whitespace-pre-line">
+                      <FormattedText text={passage} />
+                    </div>
                   </div>
                 )}
 
@@ -261,7 +265,7 @@ export default function ExamResult({ data }: ExamResultProps) {
                         <span className="font-mono font-bold text-[#C1432E] shrink-0" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
                           {s.label}.
                         </span>
-                        <span>{s.text}</span>
+                        <span><FormattedText text={s.text} /></span>
                       </div>
                     ))}
                   </div>
@@ -272,60 +276,83 @@ export default function ExamResult({ data }: ExamResultProps) {
                   className="text-base md:text-lg font-medium text-[#1D2B4F] mb-6 leading-snug whitespace-pre-line"
                   style={{ fontFamily: "'Fraunces', serif" }}
                 >
-                  {questionText}
+                  <FormattedText text={questionText} />
                 </h4>
 
-                {/* Options List */}
-                <div className="space-y-2.5 mb-6">
-                  {ans.options.map((opt, oIdx) => {
-                    const letter = letters[oIdx] || String(oIdx + 1)
-                    const isUserChoice = ans.selectedOptionId === opt.id
-                    const isTheCorrectOption = opt.isCorrect === true || ans.correctOptionId === opt.id
-
-                    let optionStyle = 'border-[#E7DEC9] bg-[#FFFDF7] text-[#1D2B4F]'
-                    if (isTheCorrectOption) {
-                      optionStyle = 'border-[#4C7A6B] bg-[#DCE9E3] text-[#1D2B4F] font-semibold'
-                    } else if (isUserChoice && !isTheCorrectOption) {
-                      optionStyle = 'border-[#C1432E] bg-[#F3DAD3] text-[#1D2B4F]'
-                    }
-
-                    return (
-                      <div
-                        key={opt.id}
-                        className={`flex items-center justify-between p-3.5 border-2 text-sm ${optionStyle}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`w-6 h-6 flex items-center justify-center font-mono font-bold text-xs border ${
-                              isTheCorrectOption
-                                ? 'bg-[#4C7A6B] text-white border-[#4C7A6B]'
-                                : isUserChoice
-                                ? 'bg-[#C1432E] text-white border-[#C1432E]'
-                                : 'bg-[#FBF6EC] text-[#1D2B4F] border-[#1D2B4F]'
-                            }`}
-                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                          >
-                            {letter}
-                          </span>
-                          <span>{opt.text}</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 font-mono text-xs font-bold">
-                          {isUserChoice && (
-                            <span className="px-2 py-0.5 bg-white/70 border border-current text-[11px]">
-                              Bạn chọn
-                            </span>
-                          )}
-                          {isTheCorrectOption && (
-                            <span className="text-[#4C7A6B] flex items-center gap-1">
-                              <CheckCircle size={14} /> Đáp án đúng
-                            </span>
-                          )}
-                        </div>
+                {/* Hiển thị đáp án: Dạng tự luận ngắn (SHORT_ANSWER / FILL_IN_BLANK) vs Trắc nghiệm */}
+                {ans.type === 'SHORT_ANSWER' || ans.type === 'FILL_IN_BLANK' ? (
+                  <div className="space-y-3 mb-6">
+                    <div className="p-3.5 bg-[#FBF6EC] border-2 border-[#1D2B4F] space-y-1">
+                      <div className="text-[11px] font-mono font-bold uppercase text-[#6B7A94]">
+                        Câu trả lời của bạn:
                       </div>
-                    )
-                  })}
-                </div>
+                      <div className={`text-sm font-medium ${ans.isCorrect ? 'text-[#4C7A6B]' : 'text-[#C1432E]'}`}>
+                        {ans.studentAnswerText?.trim() ? ans.studentAnswerText : <em className="text-[#6B7A94]">(Chưa nhập câu trả lời)</em>}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 bg-[#DCE9E3] border-2 border-[#4C7A6B] space-y-1">
+                      <div className="text-[11px] font-mono font-bold uppercase text-[#4C7A6B] flex items-center gap-1.5">
+                        <CheckCircle size={14} /> Đáp án chuẩn:
+                      </div>
+                      <div className="text-sm font-semibold text-[#1D2B4F]">
+                        {ans.correctOptionText || ans.options[0]?.text || '(Chưa có đáp án mẫu)'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* Options List */
+                  <div className="space-y-2.5 mb-6">
+                    {ans.options.map((opt, oIdx) => {
+                      const letter = letters[oIdx] || String(oIdx + 1)
+                      const isUserChoice = ans.selectedOptionId === opt.id
+                      const isTheCorrectOption = opt.isCorrect === true || ans.correctOptionId === opt.id
+
+                      let optionStyle = 'border-[#E7DEC9] bg-[#FFFDF7] text-[#1D2B4F]'
+                      if (isTheCorrectOption) {
+                        optionStyle = 'border-[#4C7A6B] bg-[#DCE9E3] text-[#1D2B4F] font-semibold'
+                      } else if (isUserChoice && !isTheCorrectOption) {
+                        optionStyle = 'border-[#C1432E] bg-[#F3DAD3] text-[#1D2B4F]'
+                      }
+
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`flex items-center justify-between p-3.5 border-2 text-sm ${optionStyle}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`w-6 h-6 flex items-center justify-center font-mono font-bold text-xs border ${
+                                isTheCorrectOption
+                                  ? 'bg-[#4C7A6B] text-white border-[#4C7A6B]'
+                                  : isUserChoice
+                                  ? 'bg-[#C1432E] text-white border-[#C1432E]'
+                                  : 'bg-[#FBF6EC] text-[#1D2B4F] border-[#1D2B4F]'
+                              }`}
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              {letter}
+                            </span>
+                            <span><FormattedText text={opt.text} /></span>
+                          </div>
+
+                          <div className="flex items-center gap-2 font-mono text-xs font-bold">
+                            {isUserChoice && (
+                              <span className="px-2 py-0.5 bg-white/70 border border-current text-[11px]">
+                                Bạn chọn
+                              </span>
+                            )}
+                            {isTheCorrectOption && (
+                              <span className="text-[#4C7A6B] flex items-center gap-1">
+                                <CheckCircle size={14} /> Đáp án đúng
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
 
                 {/* Explanation Box */}
                 {ans.explanation && (

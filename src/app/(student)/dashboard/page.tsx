@@ -6,6 +6,12 @@ async function getDashboardData(userId: string) {
   const sevenDaysAgo = new Date()
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
 
+  // Lấy thông tin user (đặc biệt là khối lớp grade)
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { grade: true },
+  })
+
   const [
     userXP,
     streak,
@@ -14,7 +20,8 @@ async function getDashboardData(userId: string) {
     completedProgress,
     xpGrowthResult,
     userBadges,
-    allBadges
+    allBadges,
+    assignedExams
   ] = await Promise.all([
     prisma.userXP.findUnique({ where: { userId } }),
     prisma.streak.findUnique({ where: { userId } }),
@@ -50,6 +57,34 @@ async function getDashboardData(userId: string) {
     prisma.badge.findMany({
       take: 3,
       orderBy: { xpReward: 'asc' }
+    }),
+    // Đề thi được giao đích danh cho học sinh này (theo userId hoặc theo grade)
+    prisma.exam.findMany({
+      where: {
+        status: 'PUBLISHED',
+        assignedTo: {
+          some: {
+            OR: [
+              { userId },
+              ...(user?.grade ? [{ grade: user.grade }] : []),
+            ],
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 3,
+      include: {
+        sections: {
+          include: {
+            questions: { select: { id: true } },
+          },
+        },
+        attempts: {
+          where: { userId, submittedAt: { not: null } },
+          orderBy: { score: 'desc' },
+          take: 1,
+        },
+      },
     })
   ])
 
@@ -106,13 +141,14 @@ async function getDashboardData(userId: string) {
     topics: topicsWithProgress,
     weeklyRank,
     weeklyXPGrowth,
-    displayBadges
+    displayBadges,
+    assignedExams,
   }
 }
 
 export default async function DashboardPage() {
   const session = await auth()
-  if (!session) return null
+  if (!session?.user) return null
 
   const {
     userXP,
@@ -121,7 +157,8 @@ export default async function DashboardPage() {
     topics,
     weeklyRank,
     weeklyXPGrowth,
-    displayBadges
+    displayBadges,
+    assignedExams,
   } = await getDashboardData(session.user.id)
 
   const totalXP = userXP?.totalXP ?? 0
@@ -547,6 +584,57 @@ export default async function DashboardPage() {
                   </Link>
                 ))}
               </div>
+
+              {/* Phần đề thi được giáo viên giao đích danh (Phase 3) */}
+              {assignedExams && assignedExams.length > 0 && (
+                <div className="mt-8 pt-6 border-t-2 border-dashed border-[#E7DEC9]">
+                  <div className="section-head mb-4">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 bg-[#C1432E] text-white font-mono text-[10px] font-black uppercase">
+                        ★ NHIỆM VỤ
+                      </span>
+                      <h2 className="text-xl font-serif font-bold text-[#1D2B4F]">Đề thi được giao cho bạn</h2>
+                    </div>
+                    <Link href="/exam" className="font-mono text-xs text-[#6B7A94] hover:text-[#1D2B4F]">
+                      Phòng thi &rarr;
+                    </Link>
+                  </div>
+
+                  <div className="space-y-3">
+                    {assignedExams.map((ex: any) => {
+                      const totalQ = ex.sections.reduce((acc: number, s: any) => acc + s.questions.length, 0)
+                      const bestScore = ex.attempts?.[0]?.score
+                      return (
+                        <div
+                          key={ex.id}
+                          className="p-4 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[3px_3px_0_#C1432E] flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:-translate-y-0.5 transition-transform"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-[10px] font-mono font-bold text-[#C1432E] uppercase">
+                                Lớp {ex.grade} &middot; {ex.duration} phút &middot; {totalQ} câu
+                              </span>
+                              {bestScore !== undefined && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 bg-[#DCE9E3] text-[#4C7A6B] font-bold">
+                                  Đã làm: {bestScore}/10đ
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="font-serif font-bold text-base text-[#1D2B4F]">{ex.title}</h4>
+                          </div>
+
+                          <Link
+                            href={`/exam/${ex.id}`}
+                            className="px-4 py-2 bg-[#E3A73B] text-[#1D2B4F] font-mono text-xs font-bold shrink-0 text-center hover:bg-[#f0b543] border border-[#1D2B4F] shadow-[1px_1px_0_#1D2B4F]"
+                          >
+                            {bestScore !== undefined ? 'Làm lại' : 'Vào thi ngay'} &rarr;
+                          </Link>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </section>
 
             <section>

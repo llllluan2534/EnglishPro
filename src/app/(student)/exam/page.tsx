@@ -24,6 +24,14 @@ export default async function ExamPage({
 
   const userId = session?.user?.id
 
+  // Lấy thông tin khối lớp của học sinh nếu đã đăng nhập
+  const currentUser = userId
+    ? await prisma.user.findUnique({
+        where: { id: userId },
+        select: { grade: true, role: true },
+      })
+    : null
+
   // 1. Fetch published exams
   const whereClause: any = {
     status: 'PUBLISHED',
@@ -37,11 +45,29 @@ export default async function ExamPage({
     whereClause.type = selectedType
   }
 
+  // Nếu là học sinh: chỉ thấy đề thi isPublic=true HOẶC được giao đích danh (theo user hoặc theo grade)
+  if (currentUser?.role === 'STUDENT') {
+    whereClause.OR = [
+      { isPublic: true },
+      {
+        assignedTo: {
+          some: {
+            OR: [
+              { userId },
+              ...(currentUser.grade ? [{ grade: currentUser.grade }] : []),
+            ],
+          },
+        },
+      },
+    ]
+  }
+
   const [exams, recentAttempts] = await Promise.all([
     prisma.exam.findMany({
       where: whereClause,
       orderBy: { createdAt: 'desc' },
       include: {
+        assignedTo: true,
         sections: {
           include: {
             questions: {
@@ -54,7 +80,6 @@ export default async function ExamPage({
               attempts: {
                 where: { userId },
                 orderBy: { score: 'desc' },
-                take: 1,
               }
             }
           : {})
@@ -190,20 +215,68 @@ export default async function ExamPage({
                     totalQuestions += sec.questions.length
                   })
 
-                  const bestAttempt = (exam as any).attempts?.[0] || null
+                  const attempts = (exam as any).attempts || []
+                  const bestAttempt = attempts[0] || null
+                  const attemptCount = attempts.filter((a: any) => a.submittedAt).length
+                  const now = new Date()
+
+                  // Assignment check
+                  const isAssigned = (exam.assignedTo || []).some(
+                    (a: any) => a.userId === userId || (currentUser?.grade && a.grade === currentUser.grade)
+                  )
+
+                  // Status checks
+                  const notStartedYet = exam.startAt && now < new Date(exam.startAt)
+                  const isExpired = exam.endAt && now > new Date(exam.endAt)
+                  const reachedMaxAttempts = exam.maxAttempts && exam.maxAttempts > 0 && attemptCount >= exam.maxAttempts
+
+                  let statusBadgeText = ''
+                  let statusBadgeClass = ''
+                  if (isExpired) {
+                    statusBadgeText = 'ĐÃ HẾT HẠN'
+                    statusBadgeClass = 'bg-[#C1432E]/30 border-[#C1432E] text-[#F3DAD3]'
+                  } else if (notStartedYet) {
+                    statusBadgeText = `MỞ VÀO ${new Date(exam.startAt!).toLocaleDateString('vi-VN')} ${new Date(exam.startAt!).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+                    statusBadgeClass = 'bg-[#E3A73B]/30 border-[#E3A73B] text-[#FBEACB]'
+                  } else if (reachedMaxAttempts) {
+                    statusBadgeText = `HẾT LƯỢT THI (${attemptCount}/${exam.maxAttempts})`
+                    statusBadgeClass = 'bg-white/20 border-white/40 text-white/90'
+                  }
+
+                  const canTakeExam = !notStartedYet && !isExpired && !reachedMaxAttempts
 
                   return (
                     <div
                       key={exam.id}
                       className="bg-[#1D2B4F] text-[#F3EFE2] p-7 md:p-8 relative border-l-6 border-[#E3A73B] shadow-[6px_6px_0_#E7DEC9] transition-transform hover:-translate-y-0.5"
                     >
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span
-                          className="font-mono text-[11px] text-[#E3A73B] tracking-widest uppercase font-bold"
-                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                        >
-                          ◆ {examTypeLabels[exam.type] || exam.type} &middot; LỚP {exam.grade}
-                        </span>
+                      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className="font-mono text-[11px] text-[#E3A73B] tracking-widest uppercase font-bold"
+                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                          >
+                            ◆ {examTypeLabels[exam.type] || exam.type} &middot; LỚP {exam.grade}
+                          </span>
+
+                          {isAssigned && (
+                            <span
+                              className="px-2 py-0.5 bg-[#C1432E] text-white font-mono text-[10px] font-black uppercase tracking-wider shadow-[1px_1px_0_#FFFDF7]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              ★ ĐƯỢC GIAO
+                            </span>
+                          )}
+
+                          {statusBadgeText && (
+                            <span
+                              className={`px-2 py-0.5 border font-mono text-[10px] font-bold ${statusBadgeClass}`}
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              {statusBadgeText}
+                            </span>
+                          )}
+                        </div>
 
                         {bestAttempt && (
                           <span
@@ -252,15 +325,32 @@ export default async function ExamPage({
                           <Award size={14} className="text-[#E3A73B]" />
                           <span>Điểm đạt: {exam.passingScore ?? 50}%</span>
                         </div>
+
+                        {exam.maxAttempts && (
+                          <div
+                            className="font-mono text-xs font-bold border border-white/20 px-3 py-1.5 flex items-center gap-1.5 text-white/90"
+                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                          >
+                            <span>Lượt thi: {attemptCount}/{exam.maxAttempts}</span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-4">
-                        <Link
-                          href={`/exam/${exam.id}`}
-                          className="flex-1 text-center py-3.5 px-6 bg-[#E3A73B] text-[#1D2B4F] font-bold text-sm tracking-wide hover:bg-[#f0b543] transition-colors border-none shadow-[2px_2px_0_#FFFDF7]"
-                        >
-                          {bestAttempt ? 'Làm lại bài thi →' : 'Bắt đầu làm bài →'}
-                        </Link>
+                        {canTakeExam ? (
+                          <Link
+                            href={`/exam/${exam.id}`}
+                            className="flex-1 text-center py-3.5 px-6 bg-[#E3A73B] text-[#1D2B4F] font-bold text-sm tracking-wide hover:bg-[#f0b543] transition-colors border-none shadow-[2px_2px_0_#FFFDF7]"
+                          >
+                            {bestAttempt ? 'Làm lại bài thi →' : 'Bắt đầu làm bài →'}
+                          </Link>
+                        ) : (
+                          <div
+                            className="flex-1 text-center py-3.5 px-6 bg-white/10 text-white/50 font-bold text-sm tracking-wide cursor-not-allowed border border-white/20"
+                          >
+                            {isExpired ? 'Đề thi đã đóng' : notStartedYet ? 'Chưa mở đề' : 'Đã hết lượt thi'}
+                          </div>
+                        )}
 
                         {bestAttempt && (
                           <Link

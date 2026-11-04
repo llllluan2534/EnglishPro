@@ -17,9 +17,12 @@ export default async function CreateLessonPage({ searchParams }: Props) {
 
   const { topicId } = await searchParams
 
-  const topic = topicId
-    ? await prisma.topic.findUnique({ where: { id: topicId }, select: { id: true, title: true, grade: true } })
-    : null
+  const topics = await prisma.topic.findMany({
+    orderBy: [{ grade: 'asc' }, { order: 'asc' }],
+    select: { id: true, title: true, grade: true },
+  })
+
+  const currentTopic = topicId ? topics.find((t) => t.id === topicId) || null : null
 
   return (
     <>
@@ -101,16 +104,12 @@ export default async function CreateLessonPage({ searchParams }: Props) {
               Soạn thảo <em>Bài học mới</em>
             </h1>
             <p>
-              {topic ? (
-                <>Đang soạn cho chủ đề: <strong className="text-[#1D2B4F]">{topic.title}</strong> (Khối lớp {topic.grade})</>
-              ) : (
-                'Thiết lập nội dung bài học, gán file âm thanh, hình ảnh và câu hỏi ôn tập tương tác.'
-              )}
+              Thiết lập nội dung giáo trình, phân bổ thời lượng, tải file audio và video tương tác.
             </p>
           </div>
 
           {/* Form */}
-          <LessonCreateForm topicId={topicId ?? ''} />
+          <LessonCreateForm topicId={topicId ?? ''} availableTopics={topics} />
         </div>
       </div>
     </>

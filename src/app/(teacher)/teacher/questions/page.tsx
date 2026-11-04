@@ -7,6 +7,7 @@ import {
   HelpCircle, Search, Award, Tag, Sparkles, Filter 
 } from 'lucide-react'
 import { Skill, Difficulty } from '@prisma/client'
+import QuestionActions from '@/components/teacher/QuestionActions'
 
 const SKILL_LABELS: Record<string, { label: string; color: string; bg: string }> = {
   READING:    { label: 'Reading (Đọc hiểu)',   color: '#1D2B4F', bg: '#DCE9E3' },
@@ -384,6 +385,27 @@ export default async function TeacherQuestionsPage({
                         <span>Dùng trong {q._count.examQuestions} đề thi</span>
                         <span>•</span>
                         <span className="font-bold text-[#1D2B4F]">{q.points} điểm</span>
+                        <span>•</span>
+                        <QuestionActions
+                          question={{
+                            id: q.id,
+                            skill: q.skill,
+                            type: q.type,
+                            difficulty: q.difficulty,
+                            points: q.points,
+                            questionText,
+                            passage,
+                            explanation: q.explanation,
+                            options: q.options.map(opt => ({
+                              id: opt.id,
+                              text: opt.text,
+                              isCorrect: opt.isCorrect,
+                              order: opt.order,
+                            })),
+                            usedInExamsCount: q._count.examQuestions,
+                          }}
+                          canModify={session.user.role === 'ADMIN' || q.authorId === session.user.id}
+                        />
                       </div>
                     </div>
 

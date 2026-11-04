@@ -1,6 +1,7 @@
 'use client'
 
 import { Flag, ArrowLeft, ArrowRight } from 'lucide-react'
+import FormattedText from '@/components/common/FormattedText'
 
 export interface QuestionData {
   id: string
@@ -124,7 +125,7 @@ export default function ExamQuestion({
             </div>
           )}
           <div className="font-serif text-[#1D2B4F] text-[15px] leading-relaxed whitespace-pre-line" style={{ fontFamily: "'Fraunces', serif" }}>
-            {passage}
+            <FormattedText text={passage} />
           </div>
         </div>
       )}
@@ -137,7 +138,7 @@ export default function ExamQuestion({
               <span className="font-mono font-bold text-[#C1432E] shrink-0" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
                 {s.label}.
               </span>
-              <span>{s.text}</span>
+              <span><FormattedText text={s.text} /></span>
             </div>
           ))}
         </div>
@@ -149,43 +150,67 @@ export default function ExamQuestion({
           className="text-lg md:text-xl font-medium text-[#1D2B4F] leading-snug whitespace-pre-line"
           style={{ fontFamily: "'Fraunces', serif" }}
         >
-          {questionText}
+          <FormattedText text={questionText} />
         </h3>
       </div>
 
-      {/* Multiple Choice Options */}
-      <div className="space-y-3 mb-8">
-        {question.options.map((opt, idx) => {
-          const letter = letters[idx] || String(idx + 1)
-          const isSelected = selectedAnswer === opt.id
-
-          return (
-            <div
-              key={opt.id}
-              onClick={() => onSelectAnswer(question.questionId, opt.id)}
-              className={`flex items-center gap-4 p-4 border-2 transition-all cursor-pointer select-none ${
-                isSelected
-                  ? 'bg-[#F3DAD3]/60 border-[#C1432E] shadow-[3px_3px_0_#C1432E]'
-                  : 'bg-[#FFFDF7] border-[#E7DEC9] hover:border-[#1D2B4F] hover:bg-[#FDFBF7]'
-              }`}
-            >
-              <div
-                className={`w-8 h-8 rounded-none border-2 flex items-center justify-center font-mono font-bold text-sm shrink-0 transition-colors ${
-                  isSelected
-                    ? 'bg-[#C1432E] text-white border-[#C1432E]'
-                    : 'bg-[#FBF6EC] text-[#1D2B4F] border-[#1D2B4F]'
-                }`}
-                style={{ fontFamily: "'JetBrains Mono', monospace" }}
-              >
-                {letter}
-              </div>
-              <span className="text-[15px] text-[#1D2B4F] font-medium leading-relaxed">
-                {opt.text}
-              </span>
+      {/* Câu hỏi tự luận ngắn / Điền từ (SHORT_ANSWER / FILL_IN_BLANK) */}
+      {question.type === 'SHORT_ANSWER' || question.type === 'FILL_IN_BLANK' ? (
+        <div className="space-y-3 mb-8">
+          <label className="block text-xs font-mono font-bold uppercase text-[#1D2B4F] flex items-center gap-2">
+            <span>Câu trả lời của bạn:</span>
+            <span className="text-[11px] font-normal text-[#6B7A94] lowercase">(nhập trực tiếp vào ô bên dưới)</span>
+          </label>
+          <div className="relative">
+            <textarea
+              rows={question.skill === 'WRITING' ? 3 : 2}
+              value={typeof selectedAnswer === 'string' ? selectedAnswer : ''}
+              onChange={(e) => onSelectAnswer(question.questionId, e.target.value)}
+              placeholder="Nhập câu trả lời hoặc câu viết lại của bạn vào đây..."
+              className="w-full p-4 bg-[#FFFDF7] border-2 border-[#1D2B4F] text-[#1D2B4F] text-base font-sans font-medium focus:outline-none focus:bg-white focus:border-[#C1432E] focus:shadow-[4px_4px_0_#1D2B4F] transition-all leading-relaxed"
+            />
+          </div>
+          {typeof selectedAnswer === 'string' && selectedAnswer.trim().length > 0 && (
+            <div className="text-right text-[11px] font-mono text-[#4C7A6B] font-bold">
+              ✓ Đã lưu câu trả lời ({selectedAnswer.trim().length} ký tự)
             </div>
-          )
-        })}
-      </div>
+          )}
+        </div>
+      ) : (
+        /* Multiple Choice Options */
+        <div className="space-y-3 mb-8">
+          {question.options.map((opt, idx) => {
+            const letter = letters[idx] || String(idx + 1)
+            const isSelected = selectedAnswer === opt.id
+
+            return (
+              <div
+                key={opt.id}
+                onClick={() => onSelectAnswer(question.questionId, opt.id)}
+                className={`flex items-center gap-4 p-4 border-2 transition-all cursor-pointer select-none ${
+                  isSelected
+                    ? 'bg-[#F3DAD3]/60 border-[#C1432E] shadow-[3px_3px_0_#C1432E]'
+                    : 'bg-[#FFFDF7] border-[#E7DEC9] hover:border-[#1D2B4F] hover:bg-[#FDFBF7]'
+                }`}
+              >
+                <div
+                  className={`w-8 h-8 rounded-none border-2 flex items-center justify-center font-mono font-bold text-sm shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-[#C1432E] text-white border-[#C1432E]'
+                      : 'bg-[#FBF6EC] text-[#1D2B4F] border-[#1D2B4F]'
+                  }`}
+                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                >
+                  {letter}
+                </div>
+                <span className="text-[15px] text-[#1D2B4F] font-medium leading-relaxed">
+                  <FormattedText text={opt.text} />
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* Nav buttons */}
       <div className="flex items-center justify-between pt-6 border-t-2 border-dashed border-[#E7DEC9]">

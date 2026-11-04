@@ -72,3 +72,69 @@
 .page-transition {
   @apply transition-all duration-500 ease-out;
 }
+
+/* TipTap & Prose Tables Styling (Vintage: viền navy, bóng cứng, header navy chữ mono) */
+.tiptap table,
+.prose table,
+table.vintage-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  margin: 1.5rem 0 !important;
+  border: 2px solid #1D2B4F !important;
+  background-color: #FFFDF7 !important;
+  box-shadow: 4px 4px 0 #1D2B4F !important;
+  font-family: inherit !important;
+  table-layout: auto !important;
+  empty-cells: show !important;
+}
+
+.tiptap table th,
+.prose table th,
+table.vintage-table th {
+  background-color: #1D2B4F !important;
+  color: #FBF6EC !important;
+  caret-color: #E3A73B !important;
+  font-family: var(--font-mono) !important;
+  font-weight: 700 !important;
+  font-size: 0.75rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  text-align: left !important;
+  padding: 10px 14px !important;
+  border: 1px solid #3A4A72 !important;
+  height: 40px !important;
+}
+
+.tiptap table td,
+.prose table td,
+table.vintage-table td {
+  padding: 10px 14px !important;
+  border: 1px solid #D8CDAE !important;
+  color: #1D2B4F !important;
+  background-color: #FFFDF7 !important;
+  font-size: 0.875rem !important;
+  line-height: 1.5 !important;
+  min-width: 60px !important;
+  height: 40px !important;
+  vertical-align: top !important;
+}
+
+.tiptap table tr:nth-child(even) td,
+.prose table tr:nth-child(even) td,
+table.vintage-table tr:nth-child(even) td {
+  background-color: #FBF6EC !important;
+}
+
+.tiptap table tr:hover td {
+  background-color: #F3E9CF !important;
+}
+
+.tiptap table td:focus-within,
+.tiptap table th:focus-within {
+  outline: 2px solid #C1432E !important;
+  outline-offset: -2px !important;
+}
+
+.tiptap table td:focus-within {
+  background-color: #FFF4D6 !important;
+}

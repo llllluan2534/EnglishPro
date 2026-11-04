@@ -17,6 +17,7 @@ export async function GET(
     const exam = await prisma.exam.findUnique({
       where: { id },
       include: {
+        assignedTo: true,
         sections: {
           orderBy: { order: 'asc' },
           include: {
@@ -45,6 +46,70 @@ export async function GET(
 
     if (!exam || exam.status !== 'PUBLISHED') {
       return NextResponse.json({ error: 'Đề thi không tồn tại hoặc chưa được công bố.' }, { status: 404 })
+    }
+
+    const now = new Date()
+    const userRole = session.user.role
+    const isStudent = userRole === 'STUDENT'
+
+    // Chỉ áp dụng hạn chế cho học sinh (giáo viên và admin luôn có thể xem/test đề)
+    if (isStudent) {
+      // 1. Kiểm tra quyền truy cập (assignedTo)
+      if (!exam.isPublic && exam.assignedTo.length > 0) {
+        // Lấy thông tin khối lớp của học sinh từ DB
+        const userDb = await prisma.user.findUnique({
+          where: { id: session.user.id },
+          select: { grade: true },
+        })
+
+        const isAssignedToUser = exam.assignedTo.some(a => a.userId === session.user.id)
+        const isAssignedToGrade = userDb?.grade ? exam.assignedTo.some(a => a.grade === userDb.grade) : false
+
+        if (!isAssignedToUser && !isAssignedToGrade) {
+          return NextResponse.json({
+            error: 'Đề thi này được chỉ định riêng và bạn không nằm trong danh sách được giao làm bài.',
+            code: 'NOT_ASSIGNED',
+          }, { status: 403 })
+        }
+      }
+
+      // 2. Kiểm tra thời gian mở đề (startAt)
+      if (exam.startAt && now < exam.startAt) {
+        return NextResponse.json({
+          error: `Đề thi chưa đến giờ mở. Thời gian bắt đầu: ${new Date(exam.startAt).toLocaleString('vi-VN')}`,
+          code: 'NOT_STARTED',
+          startAt: exam.startAt,
+        }, { status: 403 })
+      }
+
+      // 3. Kiểm tra thời gian đóng đề (endAt)
+      if (exam.endAt && now > exam.endAt) {
+        return NextResponse.json({
+          error: `Đề thi đã hết hạn làm bài vào lúc: ${new Date(exam.endAt).toLocaleString('vi-VN')}`,
+          code: 'EXPIRED',
+          endAt: exam.endAt,
+        }, { status: 403 })
+      }
+
+      // 4. Kiểm tra giới hạn số lần làm bài (maxAttempts)
+      if (exam.maxAttempts && exam.maxAttempts > 0) {
+        const attemptCount = await prisma.examAttempt.count({
+          where: {
+            examId: exam.id,
+            userId: session.user.id,
+            submittedAt: { not: null },
+          },
+        })
+
+        if (attemptCount >= exam.maxAttempts) {
+          return NextResponse.json({
+            error: `Bạn đã hoàn thành đủ số lần làm bài tối đa (${exam.maxAttempts}/${exam.maxAttempts} lần) cho đề thi này.`,
+            code: 'MAX_ATTEMPTS_REACHED',
+            attemptCount,
+            maxAttempts: exam.maxAttempts,
+          }, { status: 403 })
+        }
+      }
     }
 
     // Format safe exam object for taking exam
@@ -85,6 +150,10 @@ export async function GET(
         duration: exam.duration,
         totalPoints: exam.totalPoints,
         passingScore: exam.passingScore,
+        showResult: exam.showResult,
+        startAt: exam.startAt,
+        endAt: exam.endAt,
+        maxAttempts: exam.maxAttempts,
         totalQuestions,
         sections: safeSections,
       }

@@ -65,16 +65,16 @@ export default function AudioUploader({ value, onChange, className }: AudioUploa
         onDragOver={(e) => e.preventDefault()}
         onClick={() => !value && inputRef.current?.click()}
         className={cn(
-          'relative rounded-2xl border-2 border-dashed p-6 transition-all',
+          'relative border-2 border-dashed p-6 transition-all',
           value
-            ? 'border-emerald-200 bg-emerald-50/50'
-            : 'border-slate-200 bg-slate-50/50 hover:border-blue-300 hover:bg-blue-50/20 cursor-pointer'
+            ? 'border-[#4C7A6B] bg-[#DCE9E3]/40'
+            : 'border-[#1D2B4F] bg-[#FBF6EC] hover:bg-[#FFFDF7] cursor-pointer shadow-[3px_3px_0_#1D2B4F]'
         )}
       >
         {uploading && (
-          <div className="absolute inset-0 bg-white/80 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center gap-3 z-10">
-            <Loader2 className="animate-spin text-blue-500" size={32} />
-            <p className="text-sm font-medium text-slate-600">Đang upload lên cloud…</p>
+          <div className="absolute inset-0 bg-[#FFFDF7]/90 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-10">
+            <Loader2 className="animate-spin text-[#C1432E]" size={28} />
+            <p className="text-xs font-mono font-bold text-[#1D2B4F]">Đang tải lên Cloud Storage…</p>
           </div>
         )}
 
@@ -83,23 +83,26 @@ export default function AudioUploader({ value, onChange, className }: AudioUploa
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); togglePlay() }}
-              className="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-md hover:bg-emerald-600 transition-colors shrink-0"
+              className="w-12 h-12 bg-[#4C7A6B] text-white flex items-center justify-center border-2 border-[#1D2B4F] shadow-[3px_3px_0_#1D2B4F] hover:bg-[#3D6457] hover:translate-x-0.5 hover:translate-y-0.5 transition-all shrink-0"
             >
               {playing ? <Pause size={20} /> : <Play size={20} />}
             </button>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-slate-700 flex items-center gap-2">
-                <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-                File Audio đã upload
+              <p className="text-xs font-mono font-bold text-[#1D2B4F] flex items-center gap-1.5 uppercase">
+                <CheckCircle2 size={15} className="text-[#4C7A6B] shrink-0" />
+                File Audio bài nghe đã sẵn sàng
               </p>
-              <p className="text-xs text-slate-500 truncate mt-1">{value}</p>
+              <p className="text-[11px] font-mono text-[#6B7A94] truncate mt-1 bg-[#FFFDF7] px-2 py-1 border border-[#E7DEC9] inline-block max-w-full">
+                {value}
+              </p>
             </div>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onChange?.(null) }}
-              className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-red-500 hover:border-red-200 transition-colors ml-2 shrink-0"
+              className="px-2.5 py-1.5 bg-[#FFFDF7] border-2 border-[#C1432E] text-[#C1432E] text-xs font-mono font-bold hover:bg-[#C1432E] hover:text-white transition-colors ml-2 shrink-0 flex items-center gap-1"
             >
-              <X size={14} />
+              <X size={13} />
+              GỠ BỎ
             </button>
             <audio
               ref={audioRef}
@@ -110,27 +113,27 @@ export default function AudioUploader({ value, onChange, className }: AudioUploa
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 text-center py-4">
-            <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
-              <Music className="text-slate-400" size={28} />
+            <div className="w-12 h-12 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[3px_3px_0_#1D2B4F] flex items-center justify-center">
+              <Music className="text-[#C1432E]" size={22} />
             </div>
             <div>
-              <p className="text-sm font-bold text-slate-700">Kéo thả file audio vào đây</p>
-              <p className="text-xs text-slate-500 mt-1">hoặc bấm để chọn file (MP3, WAV, OGG) — tối đa 50 MB</p>
+              <p className="text-xs font-mono font-bold text-[#1D2B4F] uppercase tracking-wider">Kéo thả tệp âm thanh vào đây</p>
+              <p className="text-[11px] font-mono text-[#6B7A94] mt-1">Hỗ trợ định dạng MP3, WAV, OGG, WebM (tối đa 50MB)</p>
             </div>
             <button
               type="button"
-              className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:border-blue-300 hover:text-blue-600 transition-colors flex items-center gap-2 shadow-sm"
+              className="px-4 py-2 bg-[#FFFDF7] border-2 border-[#1D2B4F] text-xs font-mono font-bold text-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1.5"
             >
-              <Upload size={16} />
-              Chọn file
+              <Upload size={14} />
+              DUYỆT TỆP TỪ MÁY TÍNH
             </button>
           </div>
         )}
       </div>
 
       {error && (
-        <p className="text-xs font-medium text-red-500 flex items-center gap-1.5 px-1">
-          <X size={12} className="shrink-0" /> {error}
+        <p className="text-xs font-mono font-bold text-[#C1432E] flex items-center gap-1.5 px-1">
+          <X size={14} className="shrink-0" /> {error}
         </p>
       )}
 

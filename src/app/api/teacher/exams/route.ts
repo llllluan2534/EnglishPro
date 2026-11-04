@@ -19,12 +19,26 @@ export async function POST(req: Request) {
       duration = 50,
       passingScore = 5,
       status = 'PUBLISHED',
+      isPublic = true,
+      startAt = null,
+      endAt = null,
+      maxAttempts = null,
+      showResult = true,
+      assignedGrades = [],
+      assignedUserIds = [],
       questionIds = [],
       newQuestions = [],
     } = body
 
     if (!title || typeof title !== 'string' || !title.trim()) {
       return NextResponse.json({ error: 'Tiêu đề đề thi là bắt buộc' }, { status: 400 })
+    }
+
+    // Validate startAt & endAt
+    const parsedStartAt = startAt ? new Date(startAt) : null
+    const parsedEndAt = endAt ? new Date(endAt) : null
+    if (parsedStartAt && parsedEndAt && parsedStartAt >= parsedEndAt) {
+      return NextResponse.json({ error: 'Thời gian mở đề phải trước thời gian đóng đề' }, { status: 400 })
     }
 
     // 1. Tạo các câu hỏi mới vào DB nếu có
@@ -93,6 +107,20 @@ export async function POST(req: Request) {
 
     const calculatedTotalPoints = allExamQuestions.reduce((acc, q) => acc + (q.points || 1), 0)
 
+    // Build assignment data
+    const assignmentsToCreate: { grade?: number; userId?: string }[] = []
+    if (Array.isArray(assignedGrades)) {
+      assignedGrades.forEach((g: any) => {
+        const numG = Number(g)
+        if (!isNaN(numG)) assignmentsToCreate.push({ grade: numG })
+      })
+    }
+    if (Array.isArray(assignedUserIds)) {
+      assignedUserIds.forEach((uid: any) => {
+        if (typeof uid === 'string' && uid.trim()) assignmentsToCreate.push({ userId: uid.trim() })
+      })
+    }
+
     // 4. Tạo đề thi
     const exam = await prisma.exam.create({
       data: {
@@ -105,8 +133,14 @@ export async function POST(req: Request) {
         totalPoints: calculatedTotalPoints,
         passingScore: Number(passingScore),
         status: status as ContentStatus,
-        isPublic: true,
-        showResult: true,
+        isPublic: Boolean(isPublic),
+        startAt: parsedStartAt,
+        endAt: parsedEndAt,
+        maxAttempts: maxAttempts !== null && maxAttempts !== undefined && Number(maxAttempts) > 0 ? Number(maxAttempts) : null,
+        showResult: showResult !== undefined ? Boolean(showResult) : true,
+        assignedTo: assignmentsToCreate.length > 0 ? {
+          create: assignmentsToCreate,
+        } : undefined,
         sections: {
           create: [
             {
@@ -129,6 +163,7 @@ export async function POST(req: Request) {
             questions: true,
           },
         },
+        assignedTo: true,
       },
     })
 

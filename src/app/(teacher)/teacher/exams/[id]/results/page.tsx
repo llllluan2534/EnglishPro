@@ -6,6 +6,8 @@ import {
   ArrowLeft, Award, Clock, Users, BarChart2, 
   CheckCircle, XCircle, TrendingUp, AlertCircle, FileText 
 } from 'lucide-react'
+import ExportExamResultsButton, { StudentResultRow } from '@/components/teacher/ExportExamResultsButton'
+import ExamQuestionAnalysis, { QuestionMistakeItem } from '@/components/teacher/ExamQuestionAnalysis'
 
 export default async function ExamResultsDetailPage({
   params,
@@ -23,9 +25,19 @@ export default async function ExamResultsDetailPage({
     where: { id },
     include: {
       sections: {
+        orderBy: { order: 'asc' },
         include: {
           questions: {
-            select: { id: true }
+            orderBy: { order: 'asc' },
+            include: {
+              question: {
+                include: {
+                  options: {
+                    orderBy: { order: 'asc' }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -105,6 +117,90 @@ export default async function ExamResultsDetailPage({
   })
 
   const maxDistributionCount = Math.max(...distribution.map(d => d.count), 1)
+
+  // Prepare Export Rows
+  const exportRows: StudentResultRow[] = attempts.map((a, index) => {
+    const minutes = Math.floor((a.timeSpent ?? 0) / 60)
+    const seconds = (a.timeSpent ?? 0) % 60
+    const correctCount = a.answers.filter(ans => ans.isCorrect === true).length
+
+    return {
+      index: index + 1,
+      studentId: a.user.id,
+      name: a.user.name || 'Học sinh',
+      email: a.user.email,
+      grade: a.user.grade ? `Lớp ${a.user.grade}` : 'Chưa cập nhật',
+      score: a.score ?? 0,
+      correctCount,
+      totalQuestions,
+      timeSpentFormatted: `${minutes}m ${seconds}s`,
+      submittedAtFormatted: a.submittedAt
+        ? new Date(a.submittedAt).toLocaleString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+          })
+        : '--',
+      resultStatus: a.isPassed ? 'ĐẠT' : 'CHƯA ĐẠT',
+    }
+  })
+
+  // Calculate Question Mistake Analysis
+  // Map of questionId -> { wrongCount, totalAnswers }
+  const questionAnswerStats = new Map<string, { wrongCount: number; totalAnswers: number }>()
+  attempts.forEach(a => {
+    a.answers.forEach(ans => {
+      const current = questionAnswerStats.get(ans.questionId) || { wrongCount: 0, totalAnswers: 0 }
+      current.totalAnswers += 1
+      if (ans.isCorrect === false) {
+        current.wrongCount += 1
+      }
+      questionAnswerStats.set(ans.questionId, current)
+    })
+  })
+
+  let questionIndexCounter = 1
+  const mistakeAnalysisList: QuestionMistakeItem[] = []
+
+  exam.sections.forEach(sec => {
+    sec.questions.forEach(eq => {
+      const q = eq.question
+      const stats = questionAnswerStats.get(q.id) || { wrongCount: 0, totalAnswers: 0 }
+      const totalCount = stats.totalAnswers || totalSubmissions || 0
+      const wrongRate = totalCount > 0 ? Math.round((stats.wrongCount / totalCount) * 100) : 0
+
+      // Extract question text and passage if any
+      const content = q.content as Record<string, any> | null
+      const questionText = content?.text || content?.question || ''
+      const passage = content?.passage || undefined
+
+      mistakeAnalysisList.push({
+        questionId: q.id,
+        order: questionIndexCounter++,
+        sectionTitle: sec.title,
+        skill: q.skill,
+        difficulty: q.difficulty,
+        questionText,
+        passage,
+        explanation: q.explanation,
+        options: q.options.map(opt => ({
+          id: opt.id,
+          text: opt.text,
+          isCorrect: opt.isCorrect,
+          matchKey: opt.matchKey,
+        })),
+        totalAnswers: totalCount,
+        wrongCount: stats.wrongCount,
+        wrongRate,
+      })
+    })
+  })
+
+  // Sort mistake questions by wrongRate desc
+  mistakeAnalysisList.sort((a, b) => b.wrongRate - a.wrongRate)
+
 
   return (
     <>
@@ -188,13 +284,18 @@ export default async function ExamResultsDetailPage({
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span
                 className="px-3 py-1 font-mono text-xs font-bold bg-[#DCE9E3] text-[#4C7A6B] border border-[#4C7A6B]"
                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
               >
                 {totalSubmissions} HỌC SINH ĐÃ NỘP BÀI
               </span>
+              <ExportExamResultsButton
+                examTitle={exam.title}
+                examGrade={exam.grade}
+                data={exportRows}
+              />
             </div>
           </div>
 
@@ -285,6 +386,12 @@ export default async function ExamResultsDetailPage({
               </div>
             )}
           </div>
+
+          {/* Phân tích câu hỏi hay làm sai (Item Difficulty Analysis) */}
+          <ExamQuestionAnalysis
+            questions={mistakeAnalysisList}
+            totalSubmissions={totalSubmissions}
+          />
 
           {/* Submissions Table */}
           <div className="bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[6px_6px_0_#1D2B4F]">

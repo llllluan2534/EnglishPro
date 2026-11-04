@@ -122,7 +122,7 @@ function LoginForm() {
             type="email"
             autoComplete="email"
             placeholder={selectedRole === 'STUDENT' ? 'hocsinh@englishpro.vn' : 'giaovien@englishpro.vn'}
-            className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border-2 border-[#E7DEC9] focus:border-[#1D2B4F] rounded-xl text-sm font-medium text-[#1D2B4F] transition-all outline-none"
+            className="w-full px-3.5 py-3 sm:py-2.5 bg-[#FFFDF7] border-2 border-[#E7DEC9] focus:border-[#1D2B4F] rounded-xl text-base sm:text-sm font-medium text-[#1D2B4F] transition-all outline-none"
           />
           {errors.email && <p className="text-[#C1432E] text-[11px] font-bold">{errors.email.message}</p>}
         </div>
@@ -143,7 +143,7 @@ function LoginForm() {
             type="password"
             autoComplete="current-password"
             placeholder="••••••••"
-            className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border-2 border-[#E7DEC9] focus:border-[#1D2B4F] rounded-xl text-sm font-medium text-[#1D2B4F] transition-all outline-none"
+            className="w-full px-3.5 py-3 sm:py-2.5 bg-[#FFFDF7] border-2 border-[#E7DEC9] focus:border-[#1D2B4F] rounded-xl text-base sm:text-sm font-medium text-[#1D2B4F] transition-all outline-none"
           />
           {errors.password && <p className="text-[#C1432E] text-[11px] font-bold">{errors.password.message}</p>}
         </div>
@@ -159,10 +159,10 @@ function LoginForm() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full py-3.5 bg-[#1D2B4F] text-[#FBF6EC] rounded-xl text-xs lg:text-sm font-bold border-2 border-[#1D2B4F] shadow-[4px_4px_0_#C1432E] hover:translate-y-px hover:translate-x-px hover:shadow-[2px_2px_0_#C1432E] transition-all flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
+          className="w-full min-h-[48px] py-3.5 bg-[#1D2B4F] text-[#FBF6EC] rounded-xl text-xs sm:text-sm font-bold border-2 border-[#1D2B4F] shadow-[3px_3px_0_#C1432E] sm:shadow-[4px_4px_0_#C1432E] active:translate-y-px active:translate-x-px active:shadow-[1px_1px_0_#C1432E] transition-all flex items-center justify-center gap-2 disabled:opacity-50 mt-2 cursor-pointer"
           style={{ fontFamily: "'JetBrains Mono', monospace" }}
         >
-          <span>{isSubmitting ? 'ĐANG ĐĂNG NHẬP...' : `ĐĂNG NHẬP VỚI TƯ CÁCH ${selectedRole === 'STUDENT' ? 'HỌC SINH' : 'GIÁO VIÊN'}`}</span>
+          <span>{isSubmitting ? 'ĐANG ĐĂNG NHẬP...' : `ĐĂNG NHẬP ${selectedRole === 'STUDENT' ? 'HỌC SINH' : 'GIÁO VIÊN'}`}</span>
           <ArrowRight size={16} />
         </button>
 
@@ -191,12 +191,12 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="w-full min-h-screen bg-[#FBF6EC] flex items-center justify-center p-4 sm:p-6 lg:p-10" style={{ fontFamily: "'Inter', sans-serif" }}>
+    <div className="w-full min-h-screen bg-[#FBF6EC] flex items-center justify-center p-3 sm:p-6 lg:p-10" style={{ fontFamily: "'Inter', sans-serif" }}>
       {/* FRAME NGANG (HORIZONTAL SPLIT CARD) */}
-      <div className="w-full max-w-5xl bg-white border-2 border-[#1D2B4F] shadow-[12px_12px_0_#E7DEC9] rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[580px]">
+      <div className="w-full max-w-5xl bg-white border-2 border-[#1D2B4F] shadow-sm sm:shadow-[8px_8px_0_#E7DEC9] lg:shadow-[12px_12px_0_#E7DEC9] rounded-2xl lg:rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-0 lg:min-h-[580px]">
         
-        {/* CỘT TRÁI (BANNER GIỚI THIỆU - COL-SPAN-5) */}
-        <div className="lg:col-span-5 bg-[#1D2B4F] text-[#FBF6EC] p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden">
+        {/* CỘT TRÁI (BANNER GIỚI THIỆU - CHỈ HIỂN THỊ TRÊN DESKTOP/MÀN HÌNH RỘNG >= lg) */}
+        <div className="hidden lg:flex lg:col-span-5 bg-[#1D2B4F] text-[#FBF6EC] p-8 lg:p-10 flex-col justify-between relative overflow-hidden">
           <div 
             className="absolute inset-0 opacity-5 pointer-events-none" 
             style={{ 
@@ -262,19 +262,33 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* CỘT PHẢI (FORM ĐĂNG NHẬP - COL-SPAN-7) */}
-        <div className="lg:col-span-7 p-8 lg:p-10 bg-white flex flex-col justify-center">
-          <div className="max-w-xl w-full mx-auto space-y-6">
+        {/* CỘT PHẢI (FORM ĐĂNG NHẬP - TOÀN BỘ CHIỀU RỘNG TRÊN MOBILE, COL-SPAN-7 TRÊN DESKTOP) */}
+        <div className="lg:col-span-7 p-5 sm:p-8 lg:p-10 bg-white flex flex-col justify-center">
+          <div className="max-w-md lg:max-w-xl w-full mx-auto space-y-5 sm:space-y-6">
             
+            {/* Header thương hiệu nhỏ gọn cho Mobile (< lg) */}
+            <div className="lg:hidden flex items-center justify-center gap-3 pb-3 border-b-2 border-dashed border-[#E7DEC9]">
+              <div 
+                className="w-10 h-10 bg-[#E3A73B] text-[#1D2B4F] rounded-xl flex items-center justify-center font-black text-lg border-2 border-[#1D2B4F] shadow-[2px_2px_0_#C1432E]" 
+                style={{ fontFamily: "'Fraunces', serif" }}
+              >
+                EP
+              </div>
+              <div>
+                <span className="font-bold text-base text-[#1D2B4F] tracking-tight block leading-tight">EnglishPro</span>
+                <span className="text-[10px] uppercase tracking-wider text-[#C1432E] font-mono font-bold block">Chương trình GDPT 2018</span>
+              </div>
+            </div>
+
             {/* Header Form */}
             <div>
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#C1432E] font-bold mb-1">
                 Xác thực tài khoản
               </div>
-              <h1 className="text-2xl lg:text-3xl font-bold text-[#1D2B4F]" style={{ fontFamily: "'Fraunces', serif" }}>
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#1D2B4F]" style={{ fontFamily: "'Fraunces', serif" }}>
                 Đăng nhập EnglishPro
               </h1>
-              <p className="text-[#6B7A94] text-xs lg:text-sm mt-1">
+              <p className="text-[#6B7A94] text-xs sm:text-sm mt-1">
                 Chọn vai trò và đăng nhập để vào không gian học tập của bạn
               </p>
             </div>

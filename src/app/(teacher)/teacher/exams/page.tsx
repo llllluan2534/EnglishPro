@@ -3,10 +3,11 @@ import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { 
-  Award, Clock, Plus, BarChart2, Eye, FileText, 
-  CheckCircle2, AlertCircle, BookOpen, Users, ArrowUpRight 
+  Award, Clock, Plus, FileText, BarChart2,
+  CheckCircle2, AlertCircle, BookOpen, Users 
 } from 'lucide-react'
 import { ExamType, ContentStatus } from '@prisma/client'
+import TeacherExamCardActions from '@/components/teacher/TeacherExamCardActions'
 
 const examTypeLabels: Record<string, string> = {
   MINI_TEST: 'Kiểm tra 15 phút',
@@ -52,6 +53,7 @@ export default async function TeacherExamsPage({
           }
         }
       },
+      assignedTo: true,
       attempts: {
         where: { submittedAt: { not: null } },
         select: {
@@ -318,6 +320,23 @@ export default async function TeacherExamsPage({
                           >
                             {examTypeLabels[exam.type] || exam.type}
                           </span>
+                          {!exam.isPublic && (
+                            <span
+                              className="px-2 py-0.5 text-[10px] font-mono font-black bg-[#C1432E] text-white"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              GIAO RIÊNG
+                            </span>
+                          )}
+                          {exam.startAt && (
+                            <span
+                              className="px-2 py-0.5 text-[10px] font-mono font-bold bg-[#FAF6EE] text-[#1D2B4F] border border-[#1D2B4F]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                              title={`Mở từ ${new Date(exam.startAt).toLocaleString('vi-VN')}`}
+                            >
+                              CÓ HẸN GIỜ
+                            </span>
+                          )}
                         </div>
 
                         <span
@@ -388,25 +407,11 @@ export default async function TeacherExamsPage({
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex items-center justify-between gap-3 pt-2">
-                      <Link
-                        href={`/teacher/exams/${exam.id}/results`}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-[#1D2B4F] text-white text-xs font-bold border-2 border-[#1D2B4F] hover:bg-[#2A3C6B] shadow-[2px_2px_0_#C1432E] transition-all"
-                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                      >
-                        <BarChart2 size={14} />
-                        KẾT QUẢ & PHỔ ĐIỂM
-                      </Link>
-
-                      <Link
-                        href={`/exam/${exam.id}`}
-                        target="_blank"
-                        title="Xem thử đề thi với tư cách học sinh"
-                        className="p-2.5 bg-[#FFFDF7] text-[#1D2B4F] border-2 border-[#1D2B4F] hover:bg-[#E7DEC9] shadow-[2px_2px_0_#1D2B4F] transition-all"
-                      >
-                        <Eye size={16} />
-                      </Link>
-                    </div>
+                    <TeacherExamCardActions
+                      examId={exam.id}
+                      examTitle={exam.title}
+                      canDelete={session.user.role === 'ADMIN' || exam.authorId === session.user.id}
+                    />
                   </div>
                 )
               })}

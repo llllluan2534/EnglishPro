@@ -4,9 +4,11 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { 
   Plus, BookOpen, Music, Mic, Globe, CheckCircle2, Clock, 
-  ChevronRight, FileVideo, Layers, ArrowRight, ExternalLink, Award 
+  ChevronRight, FileVideo, Layers, ArrowRight, ExternalLink, Award, Eye 
 } from 'lucide-react'
 import { Skill, ContentStatus } from '@prisma/client'
+import TeacherLessonCardActions from '@/components/teacher/TeacherLessonCardActions'
+import TopicHeaderBar from '@/components/teacher/TopicHeaderBar'
 
 const SKILL_META: Record<Skill, { label: string; icon: React.ReactNode; color: string; bg: string }> = {
   READING:    { label: 'Reading (Đọc)',       icon: <BookOpen size={13} />,  color: '#1D2B4F', bg: '#DCE9E3' },
@@ -40,22 +42,33 @@ export default async function TeacherLessonsPage({
 
   // Build filter query
   const whereClause: any = {}
+  const topicWhereClause: any = {}
   if (selectedGrade !== 'ALL') {
     whereClause.topic = { grade: parseInt(selectedGrade) }
+    topicWhereClause.grade = parseInt(selectedGrade)
   }
   if (selectedSkill !== 'ALL') {
     whereClause.skill = selectedSkill as Skill
   }
 
-  const lessons = await prisma.lesson.findMany({
-    where: whereClause,
-    include: {
-      topic: { select: { id: true, title: true, grade: true } },
-      author: { select: { name: true } },
-      _count: { select: { contents: true, vocabularies: true, examQuestions: true } },
-    },
-    orderBy: [{ topic: { grade: 'asc' } }, { order: 'asc' }],
-  })
+  const [lessons, allTopics] = await Promise.all([
+    prisma.lesson.findMany({
+      where: whereClause,
+      include: {
+        topic: { select: { id: true, title: true, grade: true, description: true, order: true } },
+        author: { select: { id: true, name: true } },
+        _count: { select: { contents: true, vocabularies: true, examQuestions: true } },
+      },
+      orderBy: [{ topic: { grade: 'asc' } }, { order: 'asc' }],
+    }),
+    prisma.topic.findMany({
+      where: topicWhereClause,
+      orderBy: [{ grade: 'asc' }, { order: 'asc' }],
+      include: {
+        _count: { select: { lessons: true } }
+      }
+    })
+  ])
 
   // Quick Stats
   const totalLessons = lessons.length
@@ -287,26 +300,11 @@ export default async function TeacherLessonsPage({
 
                 return (
                   <div key={topicId} className="space-y-3">
-                    {/* Topic Header Bar */}
-                    <div className="flex items-center justify-between pb-2 border-b-2 border-dashed border-[#D8CDAE]">
-                      <div className="flex items-center gap-3">
-                        <span
-                          className="px-2.5 py-0.5 text-xs font-mono font-bold bg-[#1D2B4F] text-white"
-                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                        >
-                          LỚP {topic.grade}
-                        </span>
-                        <h2
-                          className="text-xl font-bold text-[#1D2B4F]"
-                          style={{ fontFamily: "'Fraunces', serif" }}
-                        >
-                          {topic.title}
-                        </h2>
-                      </div>
-                      <span className="text-xs font-mono font-bold text-[#6B7A94]">
-                        {topicLessons.length} bài học
-                      </span>
-                    </div>
+                    {/* Thanh tiêu đề Unit với đầy đủ tính năng Thêm bài học, Sửa Unit, Xóa Unit */}
+                    <TopicHeaderBar
+                      topic={topic}
+                      lessonCount={topicLessons.length}
+                    />
 
                     {/* Lessons Cards Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -386,24 +384,23 @@ export default async function TeacherLessonsPage({
                               </div>
                             </div>
 
-                            {/* Action Buttons */}
+                            {/* Action Buttons: Xem chi tiết & Chỉnh sửa bài học */}
                             <div className="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-[#E7DEC9]">
                               <Link
-                                href={`/lessons/${lesson.id}`}
-                                target="_blank"
-                                className="flex items-center gap-1.5 text-xs font-mono font-bold text-[#4C7A6B] hover:underline"
+                                href={`/teacher/lessons/${lesson.id}`}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF7] text-[#1D2B4F] text-xs font-mono font-bold border-2 border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] hover:bg-[#E7DEC9] transition-all"
                                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
                               >
-                                <ExternalLink size={13} />
-                                Xem góc nhìn học sinh
+                                <Eye size={13} className="text-[#C1432E]" />
+                                <span>XEM BÀI HỌC</span>
                               </Link>
 
                               <Link
-                                href={`/teacher/lessons/${lesson.id}`}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#1D2B4F] text-white text-xs font-mono font-bold border border-[#1D2B4F] shadow-[2px_2px_0_#C1432E] hover:bg-[#2A3C6B]"
+                                href={`/teacher/lessons/${lesson.id}/edit`}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#1D2B4F] text-white text-xs font-mono font-bold border-2 border-[#1D2B4F] shadow-[2px_2px_0_#C1432E] hover:bg-[#2A3C6B] transition-all"
                                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
                               >
-                                <span>SOẠN THẢO</span>
+                                <span>CHỈNH SỬA</span>
                                 <ArrowRight size={12} />
                               </Link>
                             </div>

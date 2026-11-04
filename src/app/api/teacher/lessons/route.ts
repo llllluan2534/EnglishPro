@@ -12,8 +12,19 @@ const ContentBlockSchema = z.object({
   content: z.record(z.string(), z.unknown()),
 })
 
+const VocabularyItemSchema = z.object({
+  id: z.string().optional(),
+  word: z.string().min(1, 'Từ vựng không được để trống'),
+  pronunciation: z.string().optional().nullable(),
+  partOfSpeech: z.string().optional().nullable(),
+  definition: z.string().min(1, 'Nghĩa tiếng Việt không được để trống'),
+  example: z.string().optional().nullable(),
+})
+
 const CreateLessonSchema = z.object({
-  topicId: z.string().min(1, 'topicId là bắt buộc'),
+  topicId: z.string().optional().nullable(),
+  topicName: z.string().optional().nullable(),
+  grade: z.number().int().min(10).max(12).default(12),
   title: z.string().min(1, 'Tiêu đề không được để trống').max(200),
   description: z.string().optional(),
   // Zod v4: dùng z.enum([...]) thay vì z.nativeEnum()
@@ -23,6 +34,7 @@ const CreateLessonSchema = z.object({
   duration: z.number().int().min(1).optional(),
   status: z.enum(['DRAFT', 'PENDING', 'PUBLISHED', 'ARCHIVED']).default('DRAFT'),
   blocks: z.array(ContentBlockSchema).default([]),
+  vocabularies: z.array(VocabularyItemSchema).default([]),
 })
 
 export async function POST(req: NextRequest) {
@@ -40,19 +52,67 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const { topicId, title, description, skill, difficulty, order, duration, status, blocks } = parsed.data
+  const { topicId, topicName, grade, title, description, skill, difficulty, order, duration, status, blocks, vocabularies } = parsed.data
 
-  // Kiểm tra topic tồn tại
-  const topic = await prisma.topic.findUnique({ where: { id: topicId } })
-  if (!topic) {
-    return NextResponse.json({ error: 'Chủ đề không tồn tại' }, { status: 404 })
+  let targetTopicId = topicId?.trim() || null
+
+  // 1. Nếu người dùng tự gõ tên chủ đề mới (Custom topicName)
+  if (topicName && topicName.trim()) {
+    const trimmedTopicName = topicName.trim()
+    let foundTopic = await prisma.topic.findFirst({
+      where: {
+        title: { equals: trimmedTopicName, mode: 'insensitive' },
+        grade,
+      },
+      select: { id: true },
+    })
+
+    if (!foundTopic) {
+      foundTopic = await prisma.topic.create({
+        data: {
+          title: trimmedTopicName,
+          grade,
+          order: 1,
+          status: 'PUBLISHED',
+        },
+        select: { id: true },
+      })
+    }
+    targetTopicId = foundTopic.id
+  } else if (!targetTopicId) {
+    // 2. Nếu không chọn và không gõ tên chủ đề, gán vào chủ đề chung mặc định
+    let defaultTopic = await prisma.topic.findFirst({
+      where: { title: 'Bài học chuyên đề & Tự do' },
+      select: { id: true },
+    })
+
+    if (!defaultTopic) {
+      defaultTopic = await prisma.topic.create({
+        data: {
+          title: 'Bài học chuyên đề & Tự do',
+          description: 'Tập hợp các bài giảng bổ trợ và chuyên đề tự do không phân theo Unit',
+          grade: 12,
+          order: 99,
+          status: 'PUBLISHED',
+        },
+        select: { id: true },
+      })
+    }
+
+    targetTopicId = defaultTopic.id
+  } else {
+    // 3. Nếu chọn từ danh sách chủ đề có sẵn
+    const topic = await prisma.topic.findUnique({ where: { id: targetTopicId } })
+    if (!topic) {
+      return NextResponse.json({ error: 'Chủ đề không tồn tại' }, { status: 404 })
+    }
   }
 
   // Tạo lesson + content blocks trong một transaction
   const lesson = await prisma.$transaction(async (tx) => {
     const newLesson = await tx.lesson.create({
       data: {
-        topicId,
+        topicId: targetTopicId,
         authorId: session.user.id,
         title,
         description,
@@ -72,6 +132,19 @@ export async function POST(req: NextRequest) {
           type: b.type,
           // Cast sang Prisma.JsonObject để thoả mãn InputJsonValue
           content: b.content as Prisma.JsonObject,
+        })),
+      })
+    }
+
+    if (vocabularies.length > 0) {
+      await tx.vocabulary.createMany({
+        data: vocabularies.map((v) => ({
+          lessonId: newLesson.id,
+          word: v.word.trim(),
+          pronunciation: v.pronunciation?.trim() || null,
+          partOfSpeech: v.partOfSpeech?.trim() || null,
+          definition: v.definition.trim(),
+          example: v.example?.trim() || null,
         })),
       })
     }

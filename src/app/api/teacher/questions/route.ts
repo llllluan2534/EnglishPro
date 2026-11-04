@@ -25,7 +25,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Nội dung câu hỏi là bắt buộc' }, { status: 400 })
     }
 
-    if (!options || options.length < 2) {
+    const isTextAnswerType = type === 'SHORT_ANSWER' || type === 'FILL_IN_BLANK'
+    if (!isTextAnswerType && (!options || options.length < 2)) {
       return NextResponse.json({ error: 'Cần ít nhất 2 phương án trả lời' }, { status: 400 })
     }
 

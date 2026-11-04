@@ -22,6 +22,7 @@ export async function POST(
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
       include: {
+        assignedTo: true,
         sections: {
           include: {
             questions: {
@@ -40,6 +41,37 @@ export async function POST(
 
     if (!exam || exam.status !== 'PUBLISHED') {
       return NextResponse.json({ error: 'Đề thi không tồn tại hoặc đã bị đóng.' }, { status: 404 })
+    }
+
+    const now = new Date()
+    const isStudent = session.user.role === 'STUDENT'
+
+    if (isStudent) {
+      // Kiểm tra hạn nộp bài (cho phép grace period 2 phút phòng độ trễ mạng)
+      if (exam.endAt && now.getTime() > new Date(exam.endAt).getTime() + 2 * 60 * 1000) {
+        return NextResponse.json({
+          error: 'Thời gian làm bài thi đã kết thúc. Không thể nộp bài vào lúc này.',
+          code: 'EXAM_EXPIRED',
+        }, { status: 403 })
+      }
+
+      // Kiểm tra giới hạn số lần làm bài
+      if (exam.maxAttempts && exam.maxAttempts > 0) {
+        const attemptCount = await prisma.examAttempt.count({
+          where: {
+            examId: exam.id,
+            userId,
+            submittedAt: { not: null },
+          },
+        })
+
+        if (attemptCount >= exam.maxAttempts) {
+          return NextResponse.json({
+            error: `Bạn đã đạt số lần làm bài tối đa (${exam.maxAttempts}/${exam.maxAttempts}). Không thể nộp thêm lần làm bài nào khác.`,
+            code: 'MAX_ATTEMPTS_REACHED',
+          }, { status: 403 })
+        }
+      }
     }
 
     // 2. Chấm điểm từng câu hỏi
@@ -70,13 +102,25 @@ export async function POST(
             isCorrect = true
             pointsEarned = points
           }
-        } else if (q.type === 'FILL_IN_BLANK') {
-          // Simple fill in blank comparison
+        } else if (q.type === 'FILL_IN_BLANK' || q.type === 'SHORT_ANSWER') {
+          // So sánh đáp án học sinh điền với đáp án đúng của câu hỏi
+          const correctOption = q.options.find(o => o.isCorrect)
           const content = typeof q.content === 'string' ? JSON.parse(q.content) : q.content
-          const expected = (content?.expected || '').trim().toLowerCase()
-          if (typeof studentAnswer === 'string' && studentAnswer.trim().toLowerCase() === expected) {
-            isCorrect = true
-            pointsEarned = points
+          const expectedRaw = (correctOption?.text || content?.expected || '').trim()
+
+          if (typeof studentAnswer === 'string' && expectedRaw.length > 0) {
+            // Chuẩn hóa: lowercase, bỏ dấu câu ở cuối (chấm, hỏi), gom khoảng trắng thừa
+            const normalize = (str: string) =>
+              str
+                .toLowerCase()
+                .trim()
+                .replace(/[.,!?;:]+$/, '')
+                .replace(/\s+/g, ' ')
+
+            if (normalize(studentAnswer) === normalize(expectedRaw)) {
+              isCorrect = true
+              pointsEarned = points
+            }
           }
         }
 
@@ -84,7 +128,9 @@ export async function POST(
 
         attemptAnswersToCreate.push({
           questionId: q.id,
-          answer: typeof studentAnswer === 'object' ? studentAnswer : { selectedOptionId: studentAnswer || null },
+          answer: typeof studentAnswer === 'object'
+            ? studentAnswer
+            : { text: studentAnswer || '', selectedOptionId: typeof studentAnswer === 'string' && studentAnswer.startsWith('cm') ? studentAnswer : null },
           isCorrect,
           score: pointsEarned,
           feedback: isCorrect ? 'Chính xác' : 'Chưa chính xác'
@@ -140,6 +186,7 @@ export async function POST(
       isPassed,
       timeSpent,
       xpGained,
+      showResult: exam.showResult,
     })
   } catch (error) {
     console.error('Error submitting exam:', error)

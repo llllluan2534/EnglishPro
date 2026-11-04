@@ -54,6 +54,16 @@ export async function POST(req: Request) {
     // Bóc tách đề thi thông minh
     const questions = parseExamText(rawText)
 
+    try {
+      const fs = await import('fs')
+      const path = await import('path')
+      fs.writeFileSync(
+        path.join(process.cwd(), 'scan_debug.json'),
+        JSON.stringify({ fileName, rawLength: rawText.length, rawText, questionsCount: questions.length, questions }, null, 2),
+        'utf8'
+      )
+    } catch {}
+
     console.log(`[Exam Scan] File: ${fileName || 'Direct Text'}, Raw Length: ${rawText.length}, Questions: ${questions.length}`)
     if (questions.length > 0) {
       console.log(`[Exam Scan] Q1 Text: "${questions[0].text}"`)

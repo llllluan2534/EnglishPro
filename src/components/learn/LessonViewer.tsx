@@ -62,7 +62,7 @@ export default function LessonViewer({ contents, onComplete, prevLessonId, nextL
       case 'text':
         return (
           <div
-            className="prose prose-blue max-w-none text-gray-700 leading-relaxed"
+            className="prose prose-blue max-w-none text-gray-700 leading-relaxed prose-table:border-collapse prose-table:w-full prose-table:my-4 prose-table:border-2 prose-table:border-[#1D2B4F] prose-table:bg-[#FFFDF7] prose-table:shadow-[4px_4px_0_#1D2B4F] prose-th:bg-[#1D2B4F] prose-th:text-[#FBF6EC] prose-th:font-mono prose-th:font-bold prose-th:text-xs prose-th:uppercase prose-th:tracking-wider prose-th:p-3 prose-th:border prose-th:border-[#3A4A72] prose-th:text-left prose-td:border prose-td:border-[#D8CDAE] prose-td:p-3 prose-td:text-sm prose-td:text-[#1D2B4F]"
             dangerouslySetInnerHTML={{ __html: data.html }}
           />
         )
