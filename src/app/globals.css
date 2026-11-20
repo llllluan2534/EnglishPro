@@ -73,6 +73,180 @@
   @apply transition-all duration-500 ease-out;
 }
 
+/* TipTap & Prose Typography (Vintage/Brutalist): Đảm bảo các format H1, H2, H3, List, Bold, Italic... hiển thị chuẩn xác */
+.tiptap,
+.prose {
+  color: #1D2B4F;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  line-height: 1.7;
+}
+
+.tiptap p,
+.prose p {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.75;
+}
+
+.tiptap h1,
+.prose h1 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.875rem !important; /* 30px */
+  font-weight: 700 !important;
+  color: #1D2B4F !important;
+  margin-top: 1.75rem !important;
+  margin-bottom: 0.75rem !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.02em;
+}
+
+.tiptap h2,
+.prose h2 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.5rem !important; /* 24px */
+  font-weight: 700 !important;
+  color: #1D2B4F !important;
+  margin-top: 1.5rem !important;
+  margin-bottom: 0.65rem !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.01em;
+}
+
+.tiptap h3,
+.prose h3 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.25rem !important; /* 20px */
+  font-weight: 700 !important;
+  color: #1D2B4F !important;
+  margin-top: 1.25rem !important;
+  margin-bottom: 0.5rem !important;
+  line-height: 1.35 !important;
+}
+
+.tiptap strong,
+.prose strong,
+.tiptap b,
+.prose b {
+  font-weight: 700 !important;
+  color: #1D2B4F !important;
+}
+
+.tiptap em,
+.prose em,
+.tiptap i,
+.prose i {
+  font-style: italic !important;
+}
+
+.tiptap u,
+.prose u {
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+
+.tiptap s,
+.prose s {
+  text-decoration: line-through !important;
+}
+
+.tiptap mark,
+.prose mark {
+  background-color: #FEF08A !important;
+  color: #1D2B4F !important;
+  padding: 0.15em 0.35em !important;
+  border-radius: 2px;
+}
+
+.tiptap ul,
+.prose ul {
+  list-style-type: disc !important;
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.75rem !important;
+  padding-left: 1.75rem !important;
+}
+
+.tiptap ol,
+.prose ol {
+  list-style-type: decimal !important;
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.75rem !important;
+  padding-left: 1.75rem !important;
+}
+
+.tiptap li,
+.prose li {
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.25rem !important;
+  line-height: 1.6 !important;
+}
+
+.tiptap li p,
+.prose li p {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.tiptap blockquote,
+.prose blockquote {
+  border-left: 3px solid #C1432E !important;
+  background-color: #FBF6EC !important;
+  padding: 0.75rem 1.25rem !important;
+  margin: 1.25rem 0 !important;
+  font-style: italic !important;
+  color: #4A5568 !important;
+}
+
+.tiptap hr,
+.prose hr {
+  border: none !important;
+  border-top: 2px dashed #E7DEC9 !important;
+  margin: 1.75rem 0 !important;
+}
+
+.tiptap a,
+.prose a {
+  color: #C1432E !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tiptap a:hover,
+.prose a:hover {
+  color: #1D2B4F !important;
+}
+
+.tiptap code,
+.prose code {
+  font-family: var(--font-mono), monospace !important;
+  background-color: #F1EFEA !important;
+  color: #C1432E !important;
+  padding: 0.15em 0.4em !important;
+  font-size: 0.85em !important;
+  border: 1px solid #E7DEC9 !important;
+}
+
+.tiptap pre,
+.prose pre {
+  font-family: var(--font-mono), monospace !important;
+  background-color: #1D2B4F !important;
+  color: #FBF6EC !important;
+  padding: 1rem !important;
+  margin: 1rem 0 !important;
+  overflow-x: auto;
+  border: 2px solid #1D2B4F;
+  box-shadow: 3px 3px 0 #1D2B4F;
+}
+
+.tiptap img,
+.prose img {
+  max-width: 100% !important;
+  height: auto !important;
+  margin: 1rem 0 !important;
+  border: 2px solid #1D2B4F !important;
+  box-shadow: 4px 4px 0 #1D2B4F !important;
+}
+
 /* TipTap & Prose Tables Styling (Vintage: viền navy, bóng cứng, header navy chữ mono) */
 .tiptap table,
 .prose table,
@@ -138,3 +312,74 @@ table.vintage-table tr:nth-child(even) td {
 .tiptap table td:focus-within {
   background-color: #FFF4D6 !important;
 }
+
+/* Studio Notebook - Tự động thích ứng khi Sidebar thu nhỏ (Sát vào sidebar & mở rộng không gian) */
+.page {
+  transition: padding 0.3s cubic-bezier(0.4, 0, 0.2, 1), margin 0.3s cubic-bezier(0.4, 0, 0.2, 1), max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.margin-rule {
+  transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html[data-sidebar-collapsed="true"] .studio-topic .page,
+html[data-sidebar-collapsed="true"] .studio-learn .page,
+html[data-sidebar-collapsed="true"] .studio-lesson .page,
+html[data-sidebar-collapsed="true"] .studio-flashcards .page,
+html[data-sidebar-collapsed="true"] .studio-dashboard .page,
+html[data-sidebar-collapsed="true"] .studio-exam .page,
+html[data-sidebar-collapsed="true"] .studio-practice .page,
+html[data-sidebar-collapsed="true"] .studio-leaderboard .page,
+html[data-sidebar-collapsed="true"] .studio-lessons .page,
+html[data-sidebar-collapsed="true"] .studio-lesson-detail .page,
+html[data-sidebar-collapsed="true"] .studio-create-lesson .page,
+html[data-sidebar-collapsed="true"] .studio-edit-exam .page,
+html[data-sidebar-collapsed="true"] .studio-questions .page,
+html[data-sidebar-collapsed="true"] .studio-create-question .page,
+html[data-sidebar-collapsed="true"] .studio-students .page,
+html[data-sidebar-collapsed="true"] .studio-student-detail .page {
+  margin-left: 0 !important;
+  margin-right: auto !important;
+  max-width: 1440px !important;
+  padding-left: 72px !important;
+}
+
+html[data-sidebar-collapsed="true"] .studio-topic .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-learn .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-lesson .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-flashcards .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-dashboard .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-exam .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-practice .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-leaderboard .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-lessons .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-lesson-detail .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-create-lesson .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-edit-exam .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-questions .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-create-question .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-students .margin-rule,
+html[data-sidebar-collapsed="true"] .studio-student-detail .margin-rule {
+  left: 36px !important;
+}
+
+/* Inline Audio Player nhúng trực tiếp trong bài đọc */
+.inline-audio-player {
+  background-color: #FFFDF7 !important;
+  border: 2px solid #1D2B4F !important;
+  box-shadow: 4px 4px 0 #1D2B4F !important;
+  padding: 16px !important;
+  margin: 20px 0 !important;
+}
+.inline-audio-player audio {
+  width: 100% !important;
+  height: 42px !important;
+  display: block !important;
+}
+
+/* Nút xóa audio chỉ hiển thị trong trình soạn thảo của giáo viên, ẩn hoàn toàn trong giao diện học của học sinh */
+.prose .tiptap-delete-audio-btn {
+  display: none !important;
+}
+
+

@@ -10,7 +10,7 @@ import {
   CheckCircle2, Loader2, Sparkles, Mic, FileText,
   AlertCircle, HelpCircle, Layers, ArrowLeft, Video,
   Clock, Hash, FolderTree, Check, Plus, Trash2, Volume2,
-  Wifi, WifiOff, RotateCcw
+  Wifi, WifiOff, RotateCcw, Pin
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { sanitizeTableHtml } from '@/lib/sanitizeTableHtml'
@@ -58,6 +58,14 @@ export interface FormData {
   videoUrl: string
 }
 
+export interface LessonAudioItem {
+  id?: string
+  url: string
+  title: string
+  description?: string
+  transcript?: string
+}
+
 export interface InitialLessonData {
   id: string
   title: string
@@ -68,6 +76,7 @@ export interface InitialLessonData {
   duration?: number | null
   htmlContent: string
   audioUrl?: string | null
+  audios?: LessonAudioItem[]
   videoUrl?: string
   status?: string
   vocabularies?: VocabularyItem[]
@@ -135,6 +144,86 @@ export default function LessonCreateForm({
     audioUrl: initialLesson?.audioUrl || null,
     videoUrl: initialLesson?.videoUrl || '',
   })
+
+  // Danh sách nhiều file âm thanh cho từng phần học (Activity 1, Activity 2...)
+  const [audios, setAudios] = useState<LessonAudioItem[]>(() => {
+    if (initialLesson?.audios && initialLesson.audios.length > 0) {
+      return initialLesson.audios
+    }
+    if (initialLesson?.audioUrl) {
+      return [
+        {
+          url: initialLesson.audioUrl,
+          title: 'Bài nghe chính (Audio)',
+          description: 'Bấm phát để vừa nghe vừa theo dõi bài đọc',
+          transcript: '',
+        },
+      ]
+    }
+    return []
+  })
+
+  const handleAddAudio = () => {
+    setAudios((prev) => [
+      ...prev,
+      {
+        url: '',
+        title: `Track ${String(prev.length + 1).padStart(2, '0')}: Activity ${prev.length + 1}`,
+        description: '',
+        transcript: '',
+      },
+    ])
+  }
+
+  // Hàm gỡ audio ra khỏi nội dung bài đọc TipTap và HTML bài giảng nếu lỡ tải lên/chèn nhầm
+  const handleRemoveAudioFromContent = (audioUrl: string) => {
+    if (!audioUrl) return
+    // 1. Gửi sự kiện cho TipTap Editor xóa node customAudio tương ứng
+    window.dispatchEvent(
+      new CustomEvent('remove-audio-from-tiptap', {
+        detail: { src: audioUrl },
+      })
+    )
+
+    // 2. Đồng thời loại bỏ block audio trong htmlContent của form
+    setForm((prev) => {
+      if (!prev.htmlContent || !prev.htmlContent.includes(audioUrl)) return prev
+      try {
+        const parser = new DOMParser()
+        const doc = parser.parseFromString(prev.htmlContent, 'text/html')
+        const matchingElements = doc.querySelectorAll(`[data-src="${audioUrl}"], audio[src="${audioUrl}"]`)
+        matchingElements.forEach((el) => {
+          const wrapper = el.closest('[data-audio-player="true"]') || el
+          wrapper.remove()
+        })
+        return {
+          ...prev,
+          htmlContent: doc.body.innerHTML,
+        }
+      } catch (err) {
+        return prev
+      }
+    })
+  }
+
+  const handleUpdateAudio = (idx: number, patch: Partial<LessonAudioItem>) => {
+    // Nếu gỡ file hoặc đổi file audio khác mà file cũ đã chèn vào bài đọc -> tự động gỡ file cũ khỏi bài đọc
+    if (patch.url !== undefined) {
+      const oldUrl = audios[idx]?.url
+      if (oldUrl && oldUrl !== patch.url && form.htmlContent?.includes(oldUrl)) {
+        handleRemoveAudioFromContent(oldUrl)
+      }
+    }
+    setAudios((prev) => prev.map((a, i) => (i === idx ? { ...a, ...patch } : a)))
+  }
+
+  const handleRemoveAudio = (idx: number) => {
+    const target = audios[idx]
+    if (target?.url && form.htmlContent?.includes(target.url)) {
+      handleRemoveAudioFromContent(target.url)
+    }
+    setAudios((prev) => prev.filter((_, i) => i !== idx))
+  }
 
   const [rawVocabText, setRawVocabText] = useState<string>(() => {
     if (initialLesson?.vocabularies && initialLesson.vocabularies.length > 0) {
@@ -275,10 +364,14 @@ export default function LessonCreateForm({
           draft.form.htmlContent ||
           draft.form.title ||
           draft.rawVocabText ||
-          draft.form.description
+          draft.form.description ||
+          (draft.audios && draft.audios.length > 0)
         )
         if (hasContent) {
           setForm(draft.form)
+          if (Array.isArray(draft.audios)) {
+            setAudios(draft.audios)
+          }
           if (typeof draft.rawVocabText === 'string') {
             setRawVocabText(draft.rawVocabText)
           }
@@ -306,7 +399,7 @@ export default function LessonCreateForm({
     }
 
     const hasAnyContent = Boolean(
-      form.title || form.htmlContent || rawVocabText || form.audioUrl || form.description
+      form.title || form.htmlContent || rawVocabText || form.audioUrl || form.description || audios.length > 0
     )
     if (!hasAnyContent) return
 
@@ -317,6 +410,7 @@ export default function LessonCreateForm({
           DRAFT_KEY,
           JSON.stringify({
             form,
+            audios,
             rawVocabText,
             savedAt: now.toISOString(),
           })
@@ -464,15 +558,46 @@ export default function LessonCreateForm({
 
   const buildBlocks = () => {
     const blocks = []
-    // Khối audio bài nghe (hỗ trợ cho cả Listen and Read, Getting Started, Listening, v.v.)
-    if (form.audioUrl) {
-      blocks.push({ order: 0, type: 'audio', content: { url: form.audioUrl, transcript: '' } })
-    }
+    // Lọc các file audio hợp lệ (có URL)
+    const validAudios = audios.filter((a) => a.url && a.url.trim())
+
+    // Nếu audio đã được chèn trực tiếp vào trong nội dung bài viết (htmlContent),
+    // ta KHÔNG tạo thêm khối audio riêng biệt ở đầu bài nữa để tránh bị lặp lại hoặc nằm sai chỗ!
+    const html = form.htmlContent || ''
+    const standaloneAudios = validAudios.filter(
+      (audio) => !html.includes(audio.url.trim())
+    )
+
+    // 1. Các khối audio bài nghe độc lập (chưa chèn vào bài viết)
+    standaloneAudios.forEach((audio, idx) => {
+      blocks.push({
+        order: idx,
+        type: 'audio',
+        content: {
+          url: audio.url.trim(),
+          title: audio.title?.trim() || `Bài nghe ${idx + 1}`,
+          description: audio.description?.trim() || '',
+          transcript: audio.transcript?.trim() || '',
+        },
+      })
+    })
+
+    // 2. Khối văn bản bài học (chứa nội dung bài đọc và các audio inline đã chèn)
     if (form.htmlContent) {
-      blocks.push({ order: form.audioUrl ? 1 : 0, type: 'text', content: { html: sanitizeTableHtml(form.htmlContent) } })
+      blocks.push({
+        order: standaloneAudios.length,
+        type: 'text',
+        content: { html: sanitizeTableHtml(form.htmlContent) },
+      })
     }
+
+    // 3. Khối video bổ trợ (nếu có)
     if (form.videoUrl) {
-      blocks.push({ order: 2, type: 'video', content: { url: form.videoUrl } })
+      blocks.push({
+        order: standaloneAudios.length + 1,
+        type: 'video',
+        content: { url: form.videoUrl },
+      })
     }
     return blocks
   }
@@ -1097,7 +1222,7 @@ strengthen /ˈstreŋkθn/ (v) : củng cố, gắn kết - Sharing chores streng
         <div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-mono font-bold uppercase text-[#1D2B4F]">
-              {preview ? '👁️ Bản xem trước văn bản học liệu' : '📝 Soạn thảo giáo trình (Lý thuyết, Ví dụ, Chú giải)'}
+              {preview ? 'Bản xem trước văn bản học liệu' : 'Soạn thảo giáo trình (Lý thuyết, Ví dụ, Chú giải)'}
             </span>
             <span className="text-[11px] font-mono text-[#6B7A94]">
               Hỗ trợ bôi đậm, gạch chân, trích dẫn, ảnh minh họa
@@ -1114,34 +1239,180 @@ strengthen /ˈstreŋkθn/ (v) : củng cố, gắn kết - Sharing chores streng
               />
             </div>
           ) : (
-            <RichTextEditor
-              content={form.htmlContent}
-              placeholder="Bắt đầu soạn thảo nội dung bài học: Lý thuyết ngữ pháp, từ vựng theo chủ đề, bài đọc hiểu tiếng Anh..."
-              onChange={(html) => setForm((f) => ({ ...f, htmlContent: html }))}
-              minHeight={340}
-            />
+            <>
+              <RichTextEditor
+                content={form.htmlContent}
+                placeholder="Bắt đầu soạn thảo nội dung bài học: Lý thuyết ngữ pháp, từ vựng theo chủ đề, bài đọc hiểu tiếng Anh..."
+                onChange={(html) => setForm((f) => ({ ...f, htmlContent: html }))}
+                minHeight={340}
+                availableAudios={audios
+                  .filter((a) => a.url && a.url.trim())
+                  .map((a) => ({
+                    url: a.url.trim(),
+                    title: a.title?.trim() || 'Bài nghe (Audio)',
+                    description: a.description?.trim() || '',
+                  }))}
+              />
+              <div className="mt-2.5 p-3 bg-[#FBF6EC] border border-[#1D2B4F] flex items-center justify-between gap-3 text-xs font-mono">
+                <span className="text-[#1D2B4F] flex items-center gap-1.5 font-medium">
+                  <span className="text-base"></span>
+                  <span>
+                    <strong>Mẹo gắn Audio vào đúng chỗ:</strong> Đặt con trỏ chuột ở đoạn văn cần nghe (ví dụ dưới dòng 1.1 hoặc 1.2), rồi bấm biểu tượng <strong>🎧</strong> trên thanh công cụ soạn thảo hoặc bấm nút <strong> Chèn vào bài đọc</strong> ở danh sách file bên dưới.
+                  </span>
+                </span>
+              </div>
+            </>
           )}
         </div>
 
-        {/* Audio Block (Áp dụng cho cả Listen and Read, Getting Started và Listening) */}
-        <div className="pt-4 border-t-2 border-dashed border-[#E7DEC9] space-y-3">
-          <div className="flex items-center justify-between">
+        {/* Audio Block (Hỗ trợ nhiều file âm thanh kèm tiêu đề / nhãn cho từng hoạt động) */}
+        <div className="pt-4 border-t-2 border-dashed border-[#E7DEC9] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <span className="text-xs font-mono font-bold uppercase text-[#1D2B4F] flex items-center gap-1.5">
                 <Music size={14} className="text-[#6B46C1]" />
-                Tệp âm thanh Audio bài giảng (Dành cho Listen and Read, Getting Started, Listening...)
+                Tệp âm thanh Audio bài giảng ({audios.length} file)
               </span>
               <p className="text-[11px] font-mono text-[#6B7A94] mt-0.5">
-                Hệ thống sẽ tự động ghim khung phát Audio ở <strong>đầu bài học</strong> để học sinh bấm nghe và theo dõi bài đọc cùng lúc.
+                Mỗi file audio có thể đặt tiêu đề và mô tả riêng (vd: <em>Track 1 - Activity 1: Listen and Read</em>, <em>Track 2 - Pronunciation</em>...) giúp học sinh biết chính xác file nào dùng cho phần nào.
               </p>
             </div>
-            {form.audioUrl && (
-              <span className="px-2 py-0.5 bg-[#DCE9E3] text-[#4C7A6B] border border-[#4C7A6B] text-[10px] font-mono font-bold">
-                ✓ ĐÃ CÓ AUDIO
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={handleAddAudio}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FFFDF7] text-[#1D2B4F] border-2 border-[#1D2B4F] text-xs font-mono font-bold shadow-[2px_2px_0_#C1432E] hover:bg-[#FBF6EC] hover:translate-x-0.5 hover:translate-y-0.5 transition-all self-start sm:self-auto cursor-pointer shrink-0"
+            >
+              <Plus size={14} className="text-[#C1432E]" />
+              <span>THÊM FILE AUDIO</span>
+            </button>
           </div>
-          <AudioUploader value={form.audioUrl} onChange={(url) => setForm((f) => ({ ...f, audioUrl: url }))} />
+
+          {audios.length === 0 ? (
+            <div className="p-6 bg-[#FBF6EC] border-2 border-dashed border-[#D8CDAE] text-center space-y-2">
+              <p className="text-xs font-mono text-[#6B7A94]">Chưa có file âm thanh nào được thêm cho bài học này.</p>
+              <button
+                type="button"
+                onClick={handleAddAudio}
+                className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#C1432E] hover:underline cursor-pointer"
+              >
+                <Plus size={14} /> Thêm file âm thanh đầu tiên
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {audios.map((audio, idx) => {
+                const isAttached = Boolean(audio.url && form.htmlContent?.includes(audio.url))
+                return (
+                  <div
+                    key={audio.id || idx}
+                    className="p-3 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] space-y-2.5 transition-all"
+                  >
+                    {/* Hàng 1: Badge số + Tên Track + Trạng thái gắn vào bài + Nút xóa */}
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="w-5 h-5 flex items-center justify-center bg-[#1D2B4F] text-white font-bold text-[10px]">
+                          {idx + 1}
+                        </span>
+                        <span className="font-bold text-[#1D2B4F] uppercase">Audio #{idx + 1}</span>
+                        {audio.url ? (
+                          isAttached ? (
+                            <span className="px-2 py-0.5 bg-[#DCE9E3] text-[#4C7A6B] border border-[#4C7A6B] text-[10px] font-bold inline-flex items-center gap-1">
+                              ✓ ĐÃ GẮN VÀO BÀI ĐỌC
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 bg-[#FEF3C7] text-[#D97706] border border-[#D97706] text-[10px] font-bold inline-flex items-center gap-1">
+                              ⚠️ CHƯA GẮN VÀO BÀI
+                            </span>
+                          )
+                        ) : (
+                          <span className="px-1.5 py-0.5 bg-[#F1EFEA] text-[#6B7A94] text-[10px]">
+                            Chưa chọn file
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAudio(idx)}
+                        className="text-[#6B7A94] hover:text-[#C1432E] hover:underline font-mono text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Xóa audio này"
+                      >
+                        <Trash2 size={13} />
+                        <span className="hidden sm:inline">Xóa</span>
+                      </button>
+                    </div>
+
+                    {/* Hàng 2: Nhập Tiêu đề & Ghi chú (dạng 1 hàng chia 2 cột, placeholder trực quan) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={audio.title}
+                        onChange={(e) => handleUpdateAudio(idx, { title: e.target.value })}
+                        placeholder="Tiêu đề audio (VD: Track 01: Activity 1...)"
+                        className="w-full px-2.5 py-1.5 bg-[#FBF6EC] border border-[#1D2B4F] text-xs font-mono font-medium placeholder:text-[#6B7A94] focus:bg-white focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={audio.description || ''}
+                        onChange={(e) => handleUpdateAudio(idx, { description: e.target.value })}
+                        placeholder="Ghi chú vị trí (VD: Dùng cho bài đọc trang 8...)"
+                        className="w-full px-2.5 py-1.5 bg-[#FBF6EC] border border-[#1D2B4F] text-xs font-mono font-medium placeholder:text-[#6B7A94] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    {/* Hàng 3: Trình tải & nghe Audio mini + Nút ghim & Gỡ khỏi bài đọc */}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <AudioUploader
+                          value={audio.url}
+                          onChange={(url) => handleUpdateAudio(idx, { url: url || '' })}
+                          compact
+                        />
+                      </div>
+                      {audio.url && (
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              window.dispatchEvent(
+                                new CustomEvent('insert-audio-to-tiptap', {
+                                  detail: {
+                                    src: audio.url,
+                                    title: audio.title || `Track ${idx + 1}`,
+                                    description: audio.description || '',
+                                  },
+                                })
+                              )
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#1D2B4F] text-white text-xs font-mono font-bold border border-[#1D2B4F] shadow-[1.5px_1.5px_0_#C1432E] hover:bg-[#2A3C6B] hover:translate-x-0.5 hover:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                            title="Bấm để chèn trình phát audio này vào ngay vị trí con trỏ đang soạn trong bài đọc"
+                          >
+                            <Pin size={12} className="text-[#E3A73B]" />
+                            <span>{isAttached ? 'Chèn thêm' : 'Ghim vào bài đọc'}</span>
+                          </button>
+
+                          {isAttached && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm('Bạn có chắc muốn gỡ phần nghe này khỏi bài đọc không?')) {
+                                  handleRemoveAudioFromContent(audio.url)
+                                }
+                              }}
+                              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 bg-[#FFF0ED] text-[#C1432E] hover:bg-[#C1432E] hover:text-white text-xs font-mono font-bold border border-[#C1432E] shadow-[1.5px_1.5px_0_#C1432E] hover:translate-x-0.5 hover:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                              title="Xóa/gỡ phần nghe này ra khỏi nội dung bài đọc nếu lỡ tải lên hoặc chèn nhầm"
+                            >
+                              <Trash2 size={12} />
+                              <span>Gỡ khỏi bài</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {/* Video Block bổ trợ */}

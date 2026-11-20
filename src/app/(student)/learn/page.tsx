@@ -41,19 +41,23 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
           background-size:100% 34px;
           font-family:'Inter',sans-serif;
           color:var(--ink);
-          padding:0 0 80px;
           min-height: 100vh;
+          display: flex;
+          flex-direction: column;
         }
         .studio-learn * { box-sizing:border-box; }
         
         .studio-learn .page {
           max-width:1180px;
+          width: 100%;
           margin:0 auto;
-          padding:40px 32px 0 96px;
+          padding:40px 32px 80px 96px;
           position:relative;
+          flex: 1;
+          min-height: 100vh;
         }
         .studio-learn .margin-rule {
-          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55;
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
         }
         .studio-learn .margin-rule::before {
           content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
@@ -82,26 +86,37 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
         .studio-learn .filter-chip:hover { background:var(--ink-soft); color:var(--paper); border-color:var(--ink-soft); }
         .studio-learn .filter-chip.active { background:var(--ink); color:var(--paper); border-color:var(--ink); }
 
-        .studio-learn .topics-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+        .studio-learn .topics-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:22px; }
         .studio-learn .topic-card {
-          background:var(--card); border:1px solid #E4D9BE; padding:24px; position:relative;
-          clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
           display:flex; flex-direction:column; text-decoration:none; color:inherit;
-          transition: transform 0.2s, background 0.2s;
+          filter: drop-shadow(4px 4px 0 var(--ink));
+          transition: transform 0.2s, filter 0.2s;
         }
         .studio-learn .topic-card:hover {
-          background:#fdfaf0; transform: translateY(-2px);
+          transform: translateY(-2px);
+          filter: drop-shadow(6px 6px 0 var(--ink));
         }
-        .studio-learn .topic-card::after {
+        .studio-learn .topic-card-inner {
+          background:var(--card); border:2px solid var(--ink); padding:24px; position:relative;
+          clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
+          display:flex; flex-direction:column; flex:1; width:100%; height:100%;
+          transition: background 0.2s;
+        }
+        .studio-learn .topic-card:hover .topic-card-inner {
+          background:#FDFBF4;
+        }
+        .studio-learn .topic-card-inner::after {
           content:''; position:absolute; top:0; right:0; width:24px; height:24px; background:var(--paper);
-          clip-path: polygon(0 0, 0 100%, 100% 100%); border-bottom:1px solid #E4D9BE; border-left:1px solid #E4D9BE;
+          clip-path: polygon(0 0, 0 100%, 100% 100%); border-bottom:2px solid var(--ink); border-left:2px solid var(--ink);
         }
         .studio-learn .topic-card .row { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;}
-        .studio-learn .topic-card .grade { font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; color:var(--blue); background:var(--blue-soft); padding:3px 8px; }
-        .studio-learn .topic-card h3 { font-family:'Fraunces',serif; font-size:19px; font-weight:600; margin:0 0 10px; line-height:1.3;}
+        .studio-learn .topic-card .grade { font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; color:var(--paper); background:var(--ink); padding:3px 8px; letter-spacing:.05em;}
+        .studio-learn .topic-card h3 { font-family:'Fraunces',serif; font-size:19px; font-weight:600; margin:0 0 10px; line-height:1.3; color:var(--ink); transition: color 0.2s;}
+        .studio-learn .topic-card:hover h3 { color:var(--red); }
         .studio-learn .topic-card p { font-size:13px; color:var(--ink-soft); line-height:1.55; margin:0 0 20px; flex:1;}
-        .studio-learn .topic-card .foot { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--ink-soft); border-top:1px dashed #E4D9BE; padding-top:14px; font-family:'JetBrains Mono',monospace;}
-        .studio-learn .topic-card .foot .go { color:var(--red); font-weight:700; }
+        .studio-learn .topic-card .foot { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--ink-soft); border-top:1px dashed #D8CDAE; padding-top:14px; font-family:'JetBrains Mono',monospace;}
+        .studio-learn .topic-card .foot .go { color:var(--red); font-weight:700; transition: transform 0.2s; }
+        .studio-learn .topic-card:hover .foot .go { transform: translateX(3px); }
 
         .studio-learn .empty { padding:80px 40px; text-align:center; border:2px dashed #D8CDAE; grid-column: 1 / -1; }
         .studio-learn .empty p { font-family:'Fraunces',serif; font-style:italic; color:var(--ink-soft); font-size:16px;}
@@ -146,14 +161,16 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
             {topics.length > 0 ? (
               topics.map(topic => (
                 <Link key={topic.id} href={`/learn/${topic.id}`} className="topic-card">
-                  <div className="row">
-                    <span className="grade">LỚP {topic.grade}</span>
-                  </div>
-                  <h3>{topic.title}</h3>
-                  <p>{topic.description || 'Không có mô tả'}</p>
-                  <div className="foot">
-                    <span>{topic._count.lessons} bài học</span>
-                    <span className="go">Vào học &rarr;</span>
+                  <div className="topic-card-inner">
+                    <div className="row">
+                      <span className="grade">LỚP {topic.grade}</span>
+                    </div>
+                    <h3>{topic.title}</h3>
+                    <p>{topic.description || 'Không có mô tả'}</p>
+                    <div className="foot">
+                      <span>{topic._count.lessons} bài học</span>
+                      <span className="go">Vào học &rarr;</span>
+                    </div>
                   </div>
                 </Link>
               ))

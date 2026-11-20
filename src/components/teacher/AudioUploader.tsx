@@ -2,16 +2,17 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { useUpload } from '@/hooks/useUpload'
-import { Music, Upload, X, Loader2, Play, Pause, CheckCircle2 } from 'lucide-react'
+import { Music, Upload, X, Loader2, Play, Pause, CheckCircle2, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface AudioUploaderProps {
   value?: string | null      // URL file audio hiện tại
   onChange?: (url: string | null) => void
   className?: string
+  compact?: boolean
 }
 
-export default function AudioUploader({ value, onChange, className }: AudioUploaderProps) {
+export default function AudioUploader({ value, onChange, className, compact }: AudioUploaderProps) {
   const { upload } = useUpload()
   const inputRef = useRef<HTMLInputElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -55,6 +56,82 @@ export default function AudioUploader({ value, onChange, className }: AudioUploa
       audio.play()
       setPlaying(true)
     }
+  }
+
+  if (compact) {
+    return (
+      <div className={cn('relative', className)}>
+        {value ? (
+          <div className="flex items-center justify-between gap-2 p-2 bg-[#DCE9E3]/50 border border-[#4C7A6B]">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); togglePlay() }}
+                className="w-7 h-7 bg-[#4C7A6B] text-white flex items-center justify-center border border-[#1D2B4F] shadow-[1px_1px_0_#1D2B4F] hover:bg-[#3D6457] shrink-0 cursor-pointer"
+                title={playing ? "Tạm dừng" : "Nghe thử"}
+              >
+                {playing ? <Pause size={13} /> : <Play size={13} />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-mono font-bold text-[#1D2B4F] truncate">
+                  {value.split('/').pop() || value}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onChange?.(null) }}
+              className="px-2 py-1 bg-[#FFF0ED] text-[#C1432E] hover:bg-[#C1432E] hover:text-white border border-[#C1432E] text-[10px] font-mono font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer shadow-[1px_1px_0_#C1432E]"
+              title="Xóa / gỡ bỏ file âm thanh này để chọn file khác"
+            >
+              <Trash2 size={11} />
+              <span>Gỡ file</span>
+            </button>
+            <audio
+              ref={audioRef}
+              src={value}
+              onEnded={() => setPlaying(false)}
+              className="hidden"
+            />
+          </div>
+        ) : (
+          <div
+            onDrop={handleDrop}
+            onDragOver={(e) => e.preventDefault()}
+            onClick={() => inputRef.current?.click()}
+            className="flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-[#1D2B4F] bg-[#FBF6EC] hover:bg-[#FFFDF7] cursor-pointer text-xs font-mono font-bold text-[#1D2B4F] transition-all"
+          >
+            {uploading ? (
+              <>
+                <Loader2 className="animate-spin text-[#C1432E]" size={14} />
+                <span>Đang tải lên Cloud...</span>
+              </>
+            ) : (
+              <>
+                <Upload size={13} className="text-[#C1432E]" />
+                <span>Tải lên file âm thanh (.mp3, .wav, .m4a)</span>
+              </>
+            )}
+            <input
+              ref={inputRef}
+              type="file"
+              accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/webm,audio/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) handleFile(file)
+              }}
+            />
+          </div>
+        )}
+        {error && (
+          <p className="text-[11px] font-mono font-bold text-[#C1432E] mt-1">
+            {error}
+          </p>
+        )}
+      </div>
+    )
   }
 
   return (

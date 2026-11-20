@@ -24,6 +24,29 @@ export default function TeacherSidebar() {
   const [isOpenMobile, setIsOpenMobile] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(false)
 
+  // Khôi phục trạng thái thu nhỏ sidebar đã lưu
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('teacher_sidebar_collapsed')
+      if (saved === 'true') {
+        setIsCollapsed(true)
+      }
+    } catch {}
+  }, [])
+
+  // Đồng bộ thuộc tính data-sidebar-collapsed lên <html> để toàn bộ trang web tự động thích ứng
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      if (isCollapsed) {
+        document.documentElement.setAttribute('data-sidebar-collapsed', 'true')
+        try { localStorage.setItem('teacher_sidebar_collapsed', 'true') } catch {}
+      } else {
+        document.documentElement.removeAttribute('data-sidebar-collapsed')
+        try { localStorage.setItem('teacher_sidebar_collapsed', 'false') } catch {}
+      }
+    }
+  }, [isCollapsed])
+
   // Auto close mobile drawer on route change
   useEffect(() => {
     setIsOpenMobile(false)

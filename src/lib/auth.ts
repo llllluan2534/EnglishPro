@@ -1,13 +1,22 @@
-import NextAuth from 'next-auth'
+import NextAuth, { CredentialsSignin } from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from '@/lib/prisma'
 import { compare } from 'bcryptjs'
 import { z } from 'zod'
 
+class RoleMismatchTeacherError extends CredentialsSignin {
+  code = 'account_is_teacher'
+}
+
+class RoleMismatchStudentError extends CredentialsSignin {
+  code = 'account_is_student'
+}
+
 const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(1),
+  expectedRole: z.enum(['STUDENT', 'TEACHER']).optional(),
 })
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -32,6 +41,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const passwordMatch = await compare(parsed.data.password, user.password)
         if (!passwordMatch) return null
+
+        // Kiểm tra khớp vai trò đăng nhập
+        if (parsed.data.expectedRole) {
+          if (parsed.data.expectedRole === 'STUDENT' && user.role !== 'STUDENT') {
+            throw new RoleMismatchTeacherError()
+          }
+          if (parsed.data.expectedRole === 'TEACHER' && user.role === 'STUDENT') {
+            throw new RoleMismatchStudentError()
+          }
+        }
 
         return {
           id: user.id,

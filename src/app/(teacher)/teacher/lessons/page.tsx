@@ -2,28 +2,28 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { 
-  Plus, BookOpen, Music, Mic, Globe, CheckCircle2, Clock, 
-  ChevronRight, FileVideo, Layers, ArrowRight, ExternalLink, Award, Eye 
+import {
+  Plus, BookOpen, Music, Mic, Globe, CheckCircle2, Clock,
+  ChevronRight, FileVideo, Layers, ArrowRight, ExternalLink, Award, Eye
 } from 'lucide-react'
 import { Skill, ContentStatus } from '@prisma/client'
 import TeacherLessonCardActions from '@/components/teacher/TeacherLessonCardActions'
 import TopicHeaderBar from '@/components/teacher/TopicHeaderBar'
 
 const SKILL_META: Record<Skill, { label: string; icon: React.ReactNode; color: string; bg: string }> = {
-  READING:    { label: 'Reading (Đọc)',       icon: <BookOpen size={13} />,  color: '#1D2B4F', bg: '#DCE9E3' },
-  LISTENING:  { label: 'Listening (Nghe)',    icon: <Music size={13} />,     color: '#6B46C1', bg: '#EDE9FE' },
-  SPEAKING:   { label: 'Speaking (Nói)',      icon: <Mic size={13} />,       color: '#059669', bg: '#D1FAE5' },
-  WRITING:    { label: 'Writing (Viết)',      icon: <Globe size={13} />,     color: '#2563EB', bg: '#DBEAFE' },
-  GRAMMAR:    { label: 'Grammar (Ngữ pháp)',  icon: <BookOpen size={13} />,  color: '#C1432E', bg: '#F3DAD3' },
-  VOCABULARY: { label: 'Vocabulary (Từ vựng)',icon: <FileVideo size={13} />, color: '#D97706', bg: '#FEF3C7' },
+  READING: { label: 'Reading (Đọc)', icon: <BookOpen size={13} />, color: '#1D2B4F', bg: '#DCE9E3' },
+  LISTENING: { label: 'Listening (Nghe)', icon: <Music size={13} />, color: '#6B46C1', bg: '#EDE9FE' },
+  SPEAKING: { label: 'Speaking (Nói)', icon: <Mic size={13} />, color: '#059669', bg: '#D1FAE5' },
+  WRITING: { label: 'Writing (Viết)', icon: <Globe size={13} />, color: '#2563EB', bg: '#DBEAFE' },
+  GRAMMAR: { label: 'Grammar (Ngữ pháp)', icon: <BookOpen size={13} />, color: '#C1432E', bg: '#F3DAD3' },
+  VOCABULARY: { label: 'Vocabulary (Từ vựng)', icon: <FileVideo size={13} />, color: '#D97706', bg: '#FEF3C7' },
 }
 
 const STATUS_META: Record<ContentStatus, { label: string; color: string; bg: string }> = {
-  DRAFT:     { label: 'BẢN NHÁP',     color: '#6B7A94', bg: '#FBF6EC' },
-  PENDING:   { label: 'CHỜ DUYỆT',    color: '#D97706', bg: '#FEF3C7' },
-  PUBLISHED: { label: 'ĐÃ XUẤT BẢN',  color: '#4C7A6B', bg: '#DCE9E3' },
-  ARCHIVED:  { label: 'LƯU TRỮ',      color: '#6B7A94', bg: '#E2E8F0' },
+  DRAFT: { label: 'BẢN NHÁP', color: '#6B7A94', bg: '#FBF6EC' },
+  PENDING: { label: 'CHỜ DUYỆT', color: '#D97706', bg: '#FEF3C7' },
+  PUBLISHED: { label: 'ĐÃ XUẤT BẢN', color: '#4C7A6B', bg: '#DCE9E3' },
+  ARCHIVED: { label: 'LƯU TRỮ', color: '#6B7A94', bg: '#E2E8F0' },
 }
 
 export default async function TeacherLessonsPage({
@@ -108,13 +108,14 @@ export default async function TeacherLessonsPage({
         .studio-lessons * { box-sizing:border-box; }
         
         .studio-lessons .page {
-          max-width:1200px;
-          margin:0 auto;
+          max-width:1400px;
+          width: 100%;
+          margin:0;
           padding:40px 32px 0 96px;
           position:relative;
         }
         .studio-lessons .margin-rule {
-          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55;
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
         }
         .studio-lessons .margin-rule::before {
           content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
@@ -234,11 +235,10 @@ export default async function TeacherLessonsPage({
                   <Link
                     key={tab.val}
                     href={`/teacher/lessons?grade=${tab.val}${selectedSkill !== 'ALL' ? `&skill=${selectedSkill}` : ''}`}
-                    className={`px-3.5 py-1.5 border-2 transition-all ${
-                      active
+                    className={`px-3.5 py-1.5 border-2 transition-all ${active
                         ? 'bg-[#1D2B4F] text-white border-[#1D2B4F] shadow-[2px_2px_0_#C1432E]'
                         : 'bg-[#FFFDF7] text-[#1D2B4F] border-[#E7DEC9] hover:border-[#1D2B4F]'
-                    }`}
+                      }`}
                   >
                     {tab.label}
                   </Link>
@@ -263,11 +263,10 @@ export default async function TeacherLessonsPage({
                   <Link
                     key={tab.val}
                     href={`/teacher/lessons?skill=${tab.val}${selectedGrade !== 'ALL' ? `&grade=${selectedGrade}` : ''}`}
-                    className={`px-2.5 py-1 border text-[11px] transition-all ${
-                      active
+                    className={`px-2.5 py-1 border text-[11px] transition-all ${active
                         ? 'bg-[#C1432E] text-white border-[#1D2B4F]'
                         : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F] hover:text-[#1D2B4F]'
-                    }`}
+                      }`}
                   >
                     {tab.label}
                   </Link>
@@ -306,15 +305,9 @@ export default async function TeacherLessonsPage({
                       lessonCount={topicLessons.length}
                     />
 
-                    {/* Lessons Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {topicLessons.map((lesson) => {
-                        const skillMeta = SKILL_META[lesson.skill] || {
-                          label: lesson.skill,
-                          icon: <BookOpen size={13} />,
-                          color: '#1D2B4F',
-                          bg: '#FBF6EC',
-                        }
+                    {/* Lessons List Board (Phong cách danh sách bảng như bên học sinh) */}
+                    <div className="bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F] overflow-hidden">
+                      {topicLessons.map((lesson, idx) => {
                         const statusMeta = STATUS_META[lesson.status] || {
                           label: lesson.status,
                           color: '#6B7A94',
@@ -324,85 +317,83 @@ export default async function TeacherLessonsPage({
                         return (
                           <div
                             key={lesson.id}
-                            className="p-5 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F] flex flex-col justify-between hover:translate-x-0.5 hover:translate-y-0.5 transition-all"
+                            className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 sm:px-7 py-4 border-b border-dashed border-[#E4D9BE] last:border-b-0 hover:bg-[#FDFBF4] transition-colors"
                           >
-                            <div className="space-y-3">
-                              {/* Top Meta Badges */}
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className="w-6 h-6 flex items-center justify-center font-mono font-bold text-xs bg-[#FBF6EC] border border-[#1D2B4F] text-[#1D2B4F]"
-                                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            {/* Cột trái: Số thứ tự (Rank) + Tiêu đề + Meta chi tiết */}
+                            <div className="flex items-center gap-4 sm:gap-6 flex-1 min-w-0">
+                              <span
+                                className="font-mono font-bold text-lg text-[#D8CDAE] w-8 shrink-0 select-none"
+                                style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                              >
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                  <Link
+                                    href={`/teacher/lessons/${lesson.id}`}
+                                    className="text-base sm:text-lg font-bold text-[#1D2B4F] hover:text-[#C1432E] transition-colors"
+                                    style={{ fontFamily: "'Fraunces', serif" }}
                                   >
-                                    #{lesson.order}
-                                  </span>
+                                    {lesson.title}
+                                  </Link>
+
                                   <span
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-bold border"
+                                    className="px-2 py-0.5 text-[10px] font-mono font-bold border shrink-0"
                                     style={{
-                                      color: skillMeta.color,
-                                      backgroundColor: skillMeta.bg,
-                                      borderColor: skillMeta.color,
+                                      color: statusMeta.color,
+                                      backgroundColor: statusMeta.bg,
+                                      borderColor: statusMeta.color,
                                       fontFamily: "'JetBrains Mono', monospace",
                                     }}
                                   >
-                                    {skillMeta.icon}
-                                    {skillMeta.label}
+                                    {statusMeta.label}
                                   </span>
                                 </div>
 
-                                <span
-                                  className="px-2 py-0.5 text-[10px] font-mono font-bold border"
-                                  style={{
-                                    color: statusMeta.color,
-                                    backgroundColor: statusMeta.bg,
-                                    borderColor: statusMeta.color,
-                                    fontFamily: "'JetBrains Mono', monospace",
-                                  }}
+                                <div
+                                  className="flex items-center gap-3 text-xs font-mono text-[#6B7A94] mt-1"
+                                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
                                 >
-                                  {statusMeta.label}
-                                </span>
-                              </div>
-
-                              {/* Lesson Title */}
-                              <h3
-                                className="text-base font-bold text-[#1D2B4F] leading-snug"
-                                style={{ fontFamily: "'Fraunces', serif" }}
-                              >
-                                {lesson.title}
-                              </h3>
-
-                              {/* Mini Specs */}
-                              <div
-                                className="flex items-center gap-4 text-xs font-mono text-[#6B7A94] pt-1"
-                                style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                              >
-                                <span>{lesson._count.contents} khối nội dung</span>
-                                <span>•</span>
-                                <span>{lesson._count.vocabularies} từ vựng</span>
-                                <span>•</span>
-                                <span>{lesson._count.examQuestions} câu hỏi</span>
+                                  <span>{lesson._count.contents} khối nội dung</span>
+                                  <span>&middot;</span>
+                                  <span>{lesson._count.vocabularies} từ vựng</span>
+                                  <span>&middot;</span>
+                                  <span>{lesson._count.examQuestions} câu hỏi</span>
+                                </div>
                               </div>
                             </div>
 
-                            {/* Action Buttons: Xem chi tiết & Chỉnh sửa bài học */}
-                            <div className="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-[#E7DEC9]">
-                              <Link
-                                href={`/teacher/lessons/${lesson.id}`}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF7] text-[#1D2B4F] text-xs font-mono font-bold border-2 border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] hover:bg-[#E7DEC9] transition-all"
+                            {/* Cột phải: Kỹ năng + Nút Xem & Chỉnh sửa */}
+                            <div className="flex items-center justify-between md:justify-end gap-4 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-dashed border-[#E4D9BE]">
+                              <span
+                                className="font-mono text-xs uppercase tracking-wider font-semibold text-[#6B7A94]"
                                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
                               >
-                                <Eye size={13} className="text-[#C1432E]" />
-                                <span>XEM BÀI HỌC</span>
-                              </Link>
+                                {lesson.skill}
+                              </span>
 
-                              <Link
-                                href={`/teacher/lessons/${lesson.id}/edit`}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#1D2B4F] text-white text-xs font-mono font-bold border-2 border-[#1D2B4F] shadow-[2px_2px_0_#C1432E] hover:bg-[#2A3C6B] transition-all"
-                                style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                              >
-                                <span>CHỈNH SỬA</span>
-                                <ArrowRight size={12} />
-                              </Link>
+                              <div className="flex items-center gap-2">
+                                <Link
+                                  href={`/teacher/lessons/${lesson.id}`}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF7] text-[#1D2B4F] text-xs font-mono font-bold border border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] hover:bg-[#E7DEC9] transition-all"
+                                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                                  title="Xem trước bài học"
+                                >
+                                  <Eye size={13} className="text-[#C1432E]" />
+                                  <span>XEM</span>
+                                </Link>
+
+                                <Link
+                                  href={`/teacher/lessons/${lesson.id}/edit`}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#1D2B4F] text-white text-xs font-mono font-bold border border-[#1D2B4F] shadow-[2px_2px_0_#C1432E] hover:bg-[#2A3C6B] transition-all"
+                                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                                  title="Chỉnh sửa bài học"
+                                >
+                                  <span>CHỈNH SỬA</span>
+                                  <ArrowRight size={12} />
+                                </Link>
+                              </div>
                             </div>
                           </div>
                         )

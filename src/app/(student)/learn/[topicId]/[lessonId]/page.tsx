@@ -22,6 +22,9 @@ async function getLessonData(topicId: string, lessonId: string) {
       contents: {
         orderBy: { order: 'asc' },
       },
+      vocabularies: {
+        orderBy: { createdAt: 'asc' },
+      },
     },
   })
 

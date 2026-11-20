@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useEffect, useState } from 'react'
-import { useEditor, EditorContent, type Editor, Node } from '@tiptap/react'
+import { useEditor, EditorContent, type Editor, Node, ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import Highlight from '@tiptap/extension-highlight'
@@ -16,11 +16,154 @@ import {
   List, ListOrdered, Quote, Minus, Undo, Redo,
   AlignLeft, AlignCenter, AlignRight,
   Highlighter, Link2, ImageIcon, Loader2, Table,
-  Plus, Trash2,
+  Plus, Trash2, Headphones, Music, X, Check, Pin,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUpload } from '@/hooks/useUpload'
 import { sanitizeTableHtml } from '@/lib/sanitizeTableHtml'
+
+// Component React NodeView trực tiếp cho Audio Player trong trình soạn thảo TipTap
+function AudioNodeView({ node, deleteNode }: any) {
+  const { src, title, description } = node.attrs || {}
+  return (
+    <NodeViewWrapper
+      contentEditable={false}
+      className="inline-audio-player not-prose my-4 p-4 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F] relative group select-none"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5 pb-2 border-b-2 border-dashed border-[#E7DEC9]">
+        <span className="font-mono font-bold text-xs text-[#1D2B4F] flex items-center gap-2">
+          🎧 {title || 'Bài nghe (Audio)'}
+        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          {description && (
+            <span className="text-[11px] font-mono text-[#6B7A94]">{description}</span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              if (window.confirm('Bạn có chắc muốn xóa phần nghe audio này khỏi bài đọc không?')) {
+                deleteNode()
+              }
+            }}
+            className="text-[#C1432E] hover:text-white hover:bg-[#C1432E] text-[11px] font-mono font-bold px-2.5 py-1 border-2 border-[#C1432E] bg-[#FFF0ED] transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-[2px_2px_0_#C1432E]"
+            title="Bấm để xóa ngay phần nghe này khỏi bài đọc nếu chèn nhầm"
+          >
+            <Trash2 size={12} />
+            <span>Xóa audio này</span>
+          </button>
+        </div>
+      </div>
+      {src ? (
+        <audio controls className="w-full h-10" preload="metadata" src={src}>
+          <source src={src} type="audio/mpeg" />
+        </audio>
+      ) : (
+        <p className="text-xs font-mono text-[#6B7A94] italic">(Chưa có file âm thanh)</p>
+      )}
+    </NodeViewWrapper>
+  )
+}
+
+// --- Custom Native Audio Player Extension cho TipTap chèn ngay tại vị trí con trỏ ---
+export const CustomAudio = Node.create({
+  name: 'customAudio',
+  group: 'block',
+  selectable: true,
+  draggable: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      src: { default: null },
+      title: { default: 'Bài nghe (Audio)' },
+      description: { default: '' },
+    }
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-audio-player]',
+        getAttrs: (dom) => {
+          if (typeof dom === 'string') return null
+          const el = dom as HTMLElement
+          const audio = el.querySelector('audio')
+          return {
+            src: audio?.getAttribute('src') || el.getAttribute('data-src') || '',
+            title: el.getAttribute('data-title') || 'Bài nghe (Audio)',
+            description: el.getAttribute('data-description') || '',
+          }
+        },
+      },
+      {
+        tag: 'audio',
+        getAttrs: (dom) => {
+          if (typeof dom === 'string') return null
+          const el = dom as HTMLAudioElement
+          return {
+            src: el.getAttribute('src') || el.querySelector('source')?.getAttribute('src') || '',
+            title: el.getAttribute('data-title') || el.getAttribute('title') || 'Bài nghe (Audio)',
+            description: el.getAttribute('data-description') || '',
+          }
+        },
+      },
+    ]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const title = HTMLAttributes.title || 'Bài nghe (Audio)'
+    const desc = HTMLAttributes.description || ''
+    const src = HTMLAttributes.src || ''
+
+    const headerChildren: any[] = [
+      [
+        'span',
+        { class: 'font-mono font-bold text-xs text-[#1D2B4F] flex items-center gap-2' },
+        '🎧 ' + title,
+      ],
+    ]
+
+    if (desc) {
+      headerChildren.push([
+        'span',
+        { class: 'text-[11px] font-mono text-[#6B7A94]' },
+        desc,
+      ])
+    }
+
+    return [
+      'div',
+      {
+        'data-audio-player': 'true',
+        'data-src': src,
+        'data-title': title,
+        'data-description': desc,
+        class: 'inline-audio-player not-prose my-4 p-4 bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F]',
+      },
+      [
+        'div',
+        { class: 'flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5 pb-2 border-b-2 border-dashed border-[#E7DEC9]' },
+        ...headerChildren,
+      ],
+      [
+        'audio',
+        {
+          controls: 'true',
+          class: 'w-full h-10',
+          preload: 'metadata',
+          src: src,
+        },
+        ['source', { src: src, type: 'audio/mpeg' }],
+      ],
+    ]
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(AudioNodeView)
+  },
+})
 
 // --- Custom Native Table Extensions cho TipTap không cần cài thêm module ngoài ---
 export const CustomTable = Node.create({
@@ -102,6 +245,12 @@ export const CustomTableHeader = Node.create({
       0,
     ]
   },
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => this.editor.commands.setHardBreak(),
+      'Shift-Enter': () => this.editor.commands.setHardBreak(),
+    }
+  },
 })
 
 export const CustomTableCell = Node.create({
@@ -124,7 +273,19 @@ export const CustomTableCell = Node.create({
       0,
     ]
   },
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => this.editor.commands.setHardBreak(),
+      'Shift-Enter': () => this.editor.commands.setHardBreak(),
+    }
+  },
 })
+
+export interface AudioOption {
+  url: string
+  title: string
+  description?: string
+}
 
 interface RichTextEditorProps {
   content?: string
@@ -132,6 +293,7 @@ interface RichTextEditorProps {
   onChange?: (html: string) => void
   className?: string
   minHeight?: number
+  availableAudios?: AudioOption[]
 }
 
 // --- Toolbar Button ---
@@ -253,7 +415,13 @@ function TablePicker({ onPick }: { onPick: (cols: number, rows: number) => void 
 }
 
 // --- Main Toolbar ---
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({
+  editor,
+  availableAudios = [],
+}: {
+  editor: Editor
+  availableAudios?: AudioOption[]
+}) {
   const { upload } = useUpload()
   const imageInputRef = useRef<HTMLInputElement>(null)
 
@@ -309,6 +477,55 @@ function Toolbar({ editor }: { editor: Editor }) {
     [editor, upload]
   )
 
+  const [showAudioModal, setShowAudioModal] = useState(false)
+  const [audioTitle, setAudioTitle] = useState('')
+  const [audioDesc, setAudioDesc] = useState('')
+  const [audioUrl, setAudioUrl] = useState('')
+  const [uploadingAudio, setUploadingAudio] = useState(false)
+  const audioFileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingAudio(true)
+    try {
+      const url = await upload(file, 'audio')
+      setAudioUrl(url)
+      if (!audioTitle) {
+        setAudioTitle(file.name.replace(/\.[^/.]+$/, ''))
+      }
+    } catch (err) {
+      console.error('[AUDIO_UPLOAD_FAIL]', err)
+      alert('Upload audio thất bại. Vui lòng kiểm tra lại.')
+    } finally {
+      setUploadingAudio(false)
+      if (audioFileInputRef.current) audioFileInputRef.current.value = ''
+    }
+  }
+
+  const handleInsertAudio = () => {
+    if (!audioUrl.trim()) {
+      alert('Vui lòng tải lên file hoặc dán URL âm thanh trước khi chèn.')
+      return
+    }
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'customAudio',
+        attrs: {
+          src: audioUrl.trim(),
+          title: audioTitle.trim() || 'Bài nghe (Audio)',
+          description: audioDesc.trim() || '',
+        },
+      })
+      .run()
+    setShowAudioModal(false)
+    setAudioTitle('')
+    setAudioDesc('')
+    setAudioUrl('')
+  }
+
   const setLink = useCallback(() => {
     const prev = editor.getAttributes('link').href as string
     const url = window.prompt('Nhập URL:', prev)
@@ -321,7 +538,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   }, [editor])
 
   return (
-    <div className="flex flex-wrap items-center gap-1 p-2 border-b-2 border-[#1D2B4F] bg-[#FBF6EC]">
+    <div className="flex flex-wrap items-center gap-1 p-2 border-b-2 border-[#1D2B4F] bg-[#FBF6EC] sticky top-0 z-30 shadow-[0_2px_4px_rgba(29,43,79,0.08)]">
       {/* History */}
       <ToolBtn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Hoàn tác (Ctrl+Z)">
         <Undo size={15} />
@@ -409,10 +626,165 @@ function Toolbar({ editor }: { editor: Editor }) {
         onChange={handleImageUpload}
       />
 
+      {/* Audio Button */}
+      <ToolBtn onClick={() => setShowAudioModal(true)} title="Chèn âm thanh Audio vào vị trí con trỏ trong bài">
+        <Headphones size={15} />
+      </ToolBtn>
+
       <Divider />
 
       {/* Table Action: chọn kích thước bảng bằng lưới, tạo bảng trắng không điền sẵn chữ mẫu */}
       <TablePicker onPick={insertTable} />
+
+      {/* Modal Chèn Audio */}
+      {showAudioModal && (
+        <div className="fixed inset-0 z-50 bg-[#1D2B4F]/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[8px_8px_0_#1D2B4F] w-full max-w-md p-6 space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-dashed border-[#E7DEC9]">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 bg-[#6B46C1] text-white flex items-center justify-center border border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F]">
+                  <Music size={16} />
+                </div>
+                <h3 className="font-mono font-bold text-sm text-[#1D2B4F] uppercase tracking-wide">
+                  Chèn Audio vào bài viết
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAudioModal(false)}
+                className="p-1 text-[#6B7A94] hover:text-[#C1432E] transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Chọn nhanh từ danh sách audio đã tải lên ở bài học */}
+              {availableAudios.length > 0 && (
+                <div className="space-y-2 pb-3 border-b border-dashed border-[#E7DEC9]">
+                  <span className="text-[11px] font-mono font-bold text-[#6B7A94] uppercase tracking-wider block">
+                    ⚡ Chọn nhanh từ Audio của bài học:
+                  </span>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {availableAudios.map((a, i) => (
+                      <button
+                        key={a.url || i}
+                        type="button"
+                        onClick={() => {
+                          editor
+                            .chain()
+                            .focus()
+                            .insertContent({
+                              type: 'customAudio',
+                              attrs: {
+                                src: a.url,
+                                title: a.title || `Track ${i + 1}`,
+                                description: a.description || '',
+                              },
+                            })
+                            .run()
+                          setShowAudioModal(false)
+                        }}
+                        className="w-full text-left p-2.5 bg-[#FBF6EC] border border-[#1D2B4F] hover:bg-[#DCE9E3] hover:border-[#4C7A6B] transition-all flex items-center justify-between gap-2 group cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-mono font-bold text-xs text-[#1D2B4F] truncate group-hover:text-[#4C7A6B]">
+                            🎧 {a.title || `Track ${i + 1}`}
+                          </div>
+                          {a.description && (
+                            <div className="text-[10px] font-mono text-[#6B7A94] truncate">
+                              {a.description}
+                            </div>
+                          )}
+                        </div>
+                        <span className="shrink-0 px-2 py-0.5 bg-[#1D2B4F] text-white text-[10px] font-mono font-bold group-hover:bg-[#4C7A6B]">
+                          Chèn &rarr;
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <span className="text-[11px] font-mono font-bold text-[#1D2B4F] uppercase tracking-wider block mb-2">
+                  {availableAudios.length > 0 ? 'Hoặc nhập / tải lên file âm thanh mới:' : 'Thông tin file âm thanh:'}
+                </span>
+                <label className="block text-[11px] font-mono font-bold text-[#1D2B4F] mb-1">
+                  Tiêu đề phần nghe (vd: Track 01: 1.1 Listen and repeat):
+                </label>
+                <input
+                  type="text"
+                  value={audioTitle}
+                  onChange={(e) => setAudioTitle(e.target.value)}
+                  placeholder="Nhập tên bài nghe..."
+                  className="w-full px-3 py-2 bg-[#FBF6EC] border border-[#1D2B4F] text-xs font-mono font-medium focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-mono font-bold text-[#1D2B4F] mb-1">
+                  Ghi chú / Chỉ dẫn (vd: Nghe và lặp lại theo mẫu):
+                </label>
+                <input
+                  type="text"
+                  value={audioDesc}
+                  onChange={(e) => setAudioDesc(e.target.value)}
+                  placeholder="Ghi chú hướng dẫn học sinh..."
+                  className="w-full px-3 py-2 bg-[#FBF6EC] border border-[#1D2B4F] text-xs font-mono font-medium focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-mono font-bold text-[#1D2B4F] mb-1">
+                  File âm thanh (Tải lên hoặc dán URL):
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={audioUrl}
+                    onChange={(e) => setAudioUrl(e.target.value)}
+                    placeholder="https://... hoặc tải file bên cạnh"
+                    className="flex-1 px-3 py-2 bg-[#FBF6EC] border border-[#1D2B4F] text-xs font-mono font-medium focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => audioFileInputRef.current?.click()}
+                    disabled={uploadingAudio}
+                    className="px-3 py-2 bg-[#1D2B4F] text-white text-xs font-mono font-bold border border-[#1D2B4F] shadow-[2px_2px_0_#C1432E] hover:bg-[#2A3C6B] transition-all disabled:opacity-50 shrink-0"
+                  >
+                    {uploadingAudio ? 'Đang tải...' : 'Tải file'}
+                  </button>
+                  <input
+                    ref={audioFileInputRef}
+                    type="file"
+                    accept="audio/mpeg,audio/mp3,audio/wav,audio/m4a,audio/*"
+                    className="hidden"
+                    onChange={handleAudioUpload}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-dashed border-[#E7DEC9]">
+              <button
+                type="button"
+                onClick={() => setShowAudioModal(false)}
+                className="px-4 py-2 bg-[#FBF6EC] border border-[#1D2B4F] text-xs font-mono font-bold text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                onClick={handleInsertAudio}
+                className="px-4 py-2 bg-[#C1432E] text-white border border-[#1D2B4F] text-xs font-mono font-bold shadow-[2px_2px_0_#1D2B4F] hover:bg-[#A83724] transition-all"
+              >
+                Chèn vào bài viết
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -420,25 +792,140 @@ function Toolbar({ editor }: { editor: Editor }) {
 // --- Thanh điều khiển bảng nổi ngay tại chỗ (Floating Table Bubble Bar) ---
 function TableInplaceControls({
   editor,
-  pasteDirection,
-  onToggleDirection,
+  containerRef,
 }: {
   editor: Editor
-  pasteDirection: 'horizontal' | 'vertical'
-  onToggleDirection: () => void
+  containerRef: React.RefObject<HTMLDivElement | null>
 }) {
-  let hasTableInDoc = false
-  editor.state.doc.descendants((node) => {
-    if (node.type.name === 'table') {
-      hasTableInDoc = true
-      return false
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null)
+  const [hoveredTable, setHoveredTable] = useState<HTMLTableElement | null>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+
+  // Lắng nghe di chuột: chỉ hiển thị khi rê chuột vào bảng hoặc rê chuột lên chính thanh công cụ
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    let isOverBar = false
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target) return
+
+      // Nếu đang hover trên chính thanh tác vụ bảng thì giữ nguyên trạng thái
+      if (barRef.current && barRef.current.contains(target)) {
+        isOverBar = true
+        return
+      }
+      isOverBar = false
+
+      // Kiểm tra xem chuột có đang nằm trên thẻ table nào không
+      const table = target.closest('table') as HTMLTableElement | null
+      if (table && container.contains(table)) {
+        setHoveredTable(table)
+      } else {
+        setHoveredTable(null)
+      }
     }
-  })
 
-  const isInsideTable = editor.isActive('table') || editor.isActive('tableRow') || editor.isActive('tableCell') || editor.isActive('tableHeader')
+    const handleMouseLeave = () => {
+      if (!isOverBar) {
+        setHoveredTable(null)
+      }
+    }
 
-  // Hiển thị thanh tác vụ ngay khi có bảng trong bài học hoặc khi con trỏ ở trong bảng
-  if (!isInsideTable && !hasTableInDoc) return null
+    container.addEventListener('mousemove', handleMouseMove)
+    container.addEventListener('mouseleave', handleMouseLeave)
+    return () => {
+      container.removeEventListener('mousemove', handleMouseMove)
+      container.removeEventListener('mouseleave', handleMouseLeave)
+    }
+  }, [containerRef])
+
+  const updateCoords = useCallback(() => {
+    if (!editor?.view?.dom || !containerRef.current) return
+
+    // 1. Kiểm tra xem con trỏ chuột/soạn thảo có đang nằm trong bảng không
+    const isInsideTable =
+      editor.isActive('table') ||
+      editor.isActive('tableRow') ||
+      editor.isActive('tableCell') ||
+      editor.isActive('tableHeader')
+
+    // 2. CHỈ hiển thị khi con trỏ ở trong bảng HOẶC chuột đang rê vào bảng
+    if (!isInsideTable && !hoveredTable) {
+      setCoords(null)
+      return
+    }
+
+    // Xác định phần tử bảng mục tiêu
+    let activeTableEl: HTMLTableElement | null = null
+
+    if (isInsideTable) {
+      try {
+        const { $from } = editor.state.selection
+        const domAtPos = editor.view.domAtPos($from.pos)
+        const node = domAtPos.node
+        const el = node instanceof Element ? node : node.parentElement
+        activeTableEl = (el?.closest('table') as HTMLTableElement) || null
+      } catch {
+        // ignore
+      }
+    }
+
+    // Nếu con trỏ ở ngoài nhưng chuột đang rê vào bảng
+    if (!activeTableEl && hoveredTable) {
+      activeTableEl = hoveredTable
+    }
+
+    // Nếu không có bảng nào đang được chọn hoặc hover -> ẩn hoàn toàn
+    if (!activeTableEl) {
+      setCoords(null)
+      return
+    }
+
+    const containerRect = containerRef.current.getBoundingClientRect()
+    const tableRect = activeTableEl.getBoundingClientRect()
+
+    // Khoảng cách tương đối từ đỉnh vùng soạn thảo đến mép trên của bảng
+    const relativeTop = tableRect.top - containerRect.top + containerRef.current.scrollTop
+    const relativeLeft = tableRect.left - containerRect.left + containerRef.current.scrollLeft
+
+    // Đặt thanh tác vụ ngay phía trên bảng (cách mép trên 38px)
+    let top = relativeTop - 38
+    // Nếu quá sát đỉnh editor (ít hơn 40px), hiển thị ngay sát mép dưới của bảng để không bị che khuất
+    if (relativeTop < 40) {
+      top = relativeTop + tableRect.height + 8
+    }
+
+    const left = Math.max(8, relativeLeft)
+    setCoords({ top, left })
+  }, [editor, containerRef, hoveredTable])
+
+  useEffect(() => {
+    updateCoords()
+
+    editor.on('selectionUpdate', updateCoords)
+    editor.on('transaction', updateCoords)
+    editor.on('update', updateCoords)
+    editor.on('focus', updateCoords)
+
+    window.addEventListener('scroll', updateCoords, true)
+    window.addEventListener('resize', updateCoords)
+
+    // Cập nhật lại sau 1 nhịp render DOM
+    const timer = setTimeout(updateCoords, 60)
+
+    return () => {
+      clearTimeout(timer)
+      editor.off('selectionUpdate', updateCoords)
+      editor.off('transaction', updateCoords)
+      editor.off('update', updateCoords)
+      editor.off('focus', updateCoords)
+      window.removeEventListener('scroll', updateCoords, true)
+      window.removeEventListener('resize', updateCoords)
+    }
+  }, [editor, updateCoords])
 
   // Tìm bảng cha hiện tại
   const getTableContext = () => {
@@ -448,9 +935,13 @@ function TableInplaceControls({
     let tablePos = -1
     let currentRowNode: any = null
     let currentRowPos = -1
+    let currentColIndex = -1
 
     for (let d = $from.depth; d > 0; d--) {
       const node = $from.node(d)
+      if ((node.type.name === 'tableCell' || node.type.name === 'tableHeader') && currentColIndex === -1) {
+        currentColIndex = $from.index(d - 1)
+      }
       if (node.type.name === 'tableRow' && !currentRowNode) {
         currentRowNode = node
         currentRowPos = $from.before(d)
@@ -482,7 +973,7 @@ function TableInplaceControls({
       })
     }
 
-    return { tableNode, tablePos, currentRowNode, currentRowPos }
+    return { tableNode, tablePos, currentRowNode, currentRowPos, currentColIndex }
   }
 
   // Thêm hàng mới: Đảm bảo hàng mới có đúng số lượng ô bằng số cột lớn nhất của bảng
@@ -506,6 +997,7 @@ function TableInplaceControls({
     const newRow = state.schema.nodes.tableRow.create(null, cells)
     const tr = state.tr.insert(currentRowPos + currentRowNode.nodeSize, newRow)
     dispatch(tr)
+    setTimeout(updateCoords, 30)
   }
 
   // Thêm 1 cột mới cho toàn bộ các hàng trong bảng
@@ -525,6 +1017,51 @@ function TableInplaceControls({
       currentOffset += row.nodeSize + newCell.nodeSize
     })
     dispatch(tr)
+    setTimeout(updateCoords, 30)
+  }
+
+  // Xóa 1 cột khỏi bảng (tại vị trí ô đang đặt con trỏ hoặc cột cuối cùng)
+  const deleteCol = () => {
+    const { state, dispatch } = editor.view
+    const { tableNode, tablePos, currentColIndex } = getTableContext()
+    if (!tableNode || tablePos === -1) return
+
+    // Tìm số cột lớn nhất của bảng
+    let maxCols = 0
+    tableNode.forEach((row: any) => {
+      if (row.childCount > maxCols) maxCols = row.childCount
+    })
+
+    if (maxCols <= 1) {
+      if (window.confirm('Bảng chỉ còn 1 cột. Xóa cột này sẽ xóa luôn bảng?')) {
+        deleteTable()
+      }
+      return
+    }
+
+    // Ưu tiên xóa cột đang đặt con trỏ, nếu không xác định được thì xóa cột cuối cùng
+    const targetCol = currentColIndex >= 0 && currentColIndex < maxCols ? currentColIndex : maxCols - 1
+
+    const newRows: any[] = []
+    tableNode.forEach((row: any) => {
+      const newCells: any[] = []
+      row.forEach((cell: any, _: any, cellIndex: number) => {
+        if (cellIndex !== targetCol) {
+          newCells.push(cell)
+        }
+      })
+      if (newCells.length > 0) {
+        newRows.push(state.schema.nodes.tableRow.create(row.attrs, newCells))
+      }
+    })
+
+    if (newRows.length > 0) {
+      const newTableNode = state.schema.nodes.table.create(tableNode.attrs, newRows)
+      const tr = state.tr.replaceWith(tablePos, tablePos + tableNode.nodeSize, newTableNode)
+      dispatch(tr)
+      editor.commands.focus()
+      setTimeout(updateCoords, 30)
+    }
   }
 
   // Xóa hàng: Xóa hàng hiện tại hoặc tự động làm sạch sạch sẽ các hàng thiếu cột
@@ -533,6 +1070,7 @@ function TableInplaceControls({
     const cleaned = sanitizeTableHtml(currentHtml)
     if (cleaned !== currentHtml) {
       editor.commands.setContent(cleaned, { emitUpdate: true })
+      setTimeout(updateCoords, 30)
       return
     }
 
@@ -543,6 +1081,7 @@ function TableInplaceControls({
       const tr = state.tr.delete(currentRowPos, currentRowPos + currentRowNode.nodeSize)
       dispatch(tr)
       editor.commands.focus()
+      setTimeout(updateCoords, 30)
     }
   }
 
@@ -554,56 +1093,62 @@ function TableInplaceControls({
       if (window.confirm('Xóa toàn bộ bảng này?')) {
         const tr = state.tr.delete(tablePos, tablePos + tableNode.nodeSize)
         dispatch(tr)
+        setCoords(null)
       }
     }
   }
 
+  if (!coords) return null
+
   return (
-    <div className="sticky bottom-3 left-1/2 -translate-x-1/2 z-20 mx-auto w-fit flex items-center gap-1.5 px-3 py-1.5 bg-[#1D2B4F] text-white border-2 border-[#1D2B4F] shadow-[3px_3px_0_#C1432E] text-xs font-mono font-bold animate-in fade-in slide-in-from-bottom-2">
+    <div
+      ref={barRef}
+      style={{
+        position: 'absolute',
+        top: `${coords.top}px`,
+        left: `${coords.left}px`,
+      }}
+      className="z-20 w-fit flex items-center gap-1.5 px-3 py-1.5 bg-[#1D2B4F] text-white border-2 border-[#1D2B4F] shadow-[3px_3px_0_#C1432E] text-xs font-mono font-bold animate-in fade-in transition-all duration-75"
+    >
       <span className="text-[#E7DEC9] text-[11px] mr-1 flex items-center gap-1">
         <Table size={12} className="text-[#E3A73B]" /> Thao tác bảng:
       </span>
       <button
         type="button"
-        onClick={onToggleDirection}
-        className={cn(
-          'px-2 py-0.5 border transition-all flex items-center gap-1 text-[11px] font-mono cursor-pointer',
-          pasteDirection === 'horizontal'
-            ? 'bg-[#FEF3C7] text-[#D97706] border-[#D97706] shadow-sm font-bold'
-            : 'bg-[#E0E7FF] text-[#4338CA] border-[#4338CA] shadow-sm font-bold'
-        )}
-        title="Nhấp để chuyển đổi: Dán ngang (trải đều qua các cột) hoặc Dán dọc (xuống từng hàng)"
-      >
-        {pasteDirection === 'horizontal' ? '➡️ Dán ngang (theo hàng)' : '⬇️ Dán dọc (theo cột)'}
-      </button>
-      <button
-        type="button"
         onClick={addRow}
-        className="px-2 py-0.5 bg-[#FFFDF7] text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1"
+        className="px-2 py-0.5 bg-[#FFFDF7] text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1 cursor-pointer"
         title="Thêm hàng mới ngay bên dưới với đầy đủ cột"
       >
-        <Plus size={11} /> + Hàng
+        <Plus size={11} /> Hàng
       </button>
       <button
         type="button"
         onClick={addCol}
-        className="px-2 py-0.5 bg-[#FFFDF7] text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1"
+        className="px-2 py-0.5 bg-[#FFFDF7] text-[#1D2B4F] hover:bg-[#E7DEC9] transition-all flex items-center gap-1 cursor-pointer"
         title="Thêm 1 cột mới vào bảng"
       >
-        <Plus size={11} /> + Cột
+        <Plus size={11} /> Cột
       </button>
       <button
         type="button"
         onClick={deleteRow}
-        className="px-2 py-0.5 bg-[#F3DAD3] text-[#C1432E] hover:bg-[#EAA] transition-all flex items-center gap-1"
-        title="Xóa hàng đang chọn & Tự động quét dọn tất cả các hàng thiếu cột"
+        className="px-2 py-0.5 bg-[#F3DAD3] text-[#C1432E] hover:bg-[#EAA] transition-all flex items-center gap-1 cursor-pointer"
+        title="Xóa hàng đang chọn"
       >
-        - Hàng
+        <Minus size={11} /> Hàng
+      </button>
+      <button
+        type="button"
+        onClick={deleteCol}
+        className="px-2 py-0.5 bg-[#F3DAD3] text-[#C1432E] hover:bg-[#EAA] transition-all flex items-center gap-1 cursor-pointer"
+        title="Xóa cột đang chọn (hoặc cột cuối cùng)"
+      >
+        <Minus size={11} /> Cột
       </button>
       <button
         type="button"
         onClick={deleteTable}
-        className="p-1 text-[#F3DAD3] hover:text-white transition-all ml-1"
+        className="p-1 text-[#F3DAD3] hover:text-white transition-all ml-1 cursor-pointer"
         title="Xóa toàn bộ bảng"
       >
         <Trash2 size={13} />
@@ -619,20 +1164,15 @@ export default function RichTextEditor({
   onChange,
   className,
   minHeight = 300,
+  availableAudios = [],
 }: RichTextEditorProps) {
+  const editorWrapperRef = useRef<HTMLDivElement>(null)
+
   // Luôn làm sạch HTML trước khi nạp vào editor để 3 hàng thiếu cột bị xóa sạch ngay từ đầu
   const sanitizedInitialContent = sanitizeTableHtml(content)
   const isInternalUpdateRef = useRef(false)
 
-  // Chế độ dán trong bảng: 'horizontal' (Dán ngang qua các cột) hoặc 'vertical' (Dán dọc xuống các hàng)
-  // Mặc định là 'horizontal' để đáp ứng đúng nhu cầu copy table ngang từ web/tài liệu
-  const [pasteDirection, setPasteDirection] = useState<'horizontal' | 'vertical'>('horizontal')
-  const pasteDirectionRef = useRef<'horizontal' | 'vertical'>('horizontal')
-  useEffect(() => {
-    pasteDirectionRef.current = pasteDirection
-  }, [pasteDirection])
-
-  // Hàm trích xuất dữ liệu dạng bảng/danh sách từ clipboard
+  // Hàm trích xuất dữ liệu dạng bảng từ clipboard
   const extractClipboardData = (
     clipboardData: DataTransfer,
     isInsideTable: boolean
@@ -727,47 +1267,11 @@ export default function RichTextEditor({
             return { matrix, isExplicitTable: true }
           }
         }
-
-        // 3C. Nếu người dùng ĐANG Ở TRONG BẢNG:
-        if (isInsideTable) {
-          // Mặc định 'horizontal' (Dán ngang): Tất cả các mục được xếp trải đều qua các CỘT trên CÙNG 1 HÀNG!
-          if (pasteDirectionRef.current === 'horizontal') {
-            return { matrix: [filteredLines], isExplicitTable: false }
-          } else {
-            // 'vertical' (Dán dọc): Mỗi mục thành 1 hàng đi xuống
-            return { matrix: filteredLines.map((line) => [line]), isExplicitTable: false }
-          }
-        }
       }
     }
 
-    // 4. Nếu đang ở trong bảng và clipboard là HTML chứa <p>, <li>, <div> (copy trực tiếp từ website)
-    if (isInsideTable && html) {
-      try {
-        const parser = new DOMParser()
-        const doc = parser.parseFromString(html, 'text/html')
-        const items = Array.from(doc.querySelectorAll('p, li, div'))
-        const lines = items
-          .map((el) => (el.textContent || '').trim())
-          .filter((t) => {
-            if (!t) return false
-            const lower = t.toLowerCase()
-            return (
-              !lower.startsWith('xem thêm tại:') &&
-              !lower.startsWith('xem chi tiết tại:') &&
-              !lower.startsWith('nguồn:')
-            )
-          })
-        if (lines.length > 0) {
-          if (pasteDirectionRef.current === 'horizontal') {
-            return { matrix: [lines], isExplicitTable: false }
-          } else {
-            return { matrix: lines.map((l) => [l]), isExplicitTable: false }
-          }
-        }
-      } catch (e) {}
-    }
-
+    // Nếu không phải là dữ liệu cấu trúc bảng thực sự (thẻ <table>, TSV từ Excel có tab \t, hoặc Markdown Table)
+    // -> Trả về null để TipTap tự nhiên dán văn bản trọn vẹn vào ô hiện tại, KHÔNG tự ý tách thành nhiều cột
     return null
   }
 
@@ -793,12 +1297,13 @@ export default function RichTextEditor({
       CustomTableRow,
       CustomTableHeader,
       CustomTableCell,
+      CustomAudio,
     ],
     content: sanitizedInitialContent,
     editorProps: {
       attributes: {
         class: cn(
-          'prose max-w-none focus:outline-none px-6 py-4 font-sans text-sm leading-relaxed',
+          'tiptap prose max-w-none focus:outline-none px-6 py-4 font-sans text-sm leading-relaxed',
           'prose-headings:font-serif prose-headings:font-bold prose-headings:text-[#1D2B4F]',
           'prose-p:text-[#1D2B4F]',
           'prose-a:text-[#C1432E] prose-a:underline hover:prose-a:text-[#1D2B4F]',
@@ -810,6 +1315,33 @@ export default function RichTextEditor({
           'prose-th:bg-[#1D2B4F] prose-th:text-[#FBF6EC] prose-th:font-mono prose-th:font-bold prose-th:text-xs prose-th:uppercase prose-th:tracking-wider prose-th:p-3 prose-th:border prose-th:border-[#3A4A72] prose-th:text-left',
           'prose-td:border prose-td:border-[#D8CDAE] prose-td:p-3 prose-td:text-sm prose-td:text-[#1D2B4F]'
         ),
+      },
+      handleKeyDown(view, event) {
+        if (event.key === 'Enter') {
+          const { state, dispatch } = view
+          const { $from } = state.selection
+
+          // Kiểm tra xem vị trí con trỏ hiện tại có đang nằm trong Table Cell / Header không
+          let isInsideCell = false
+          for (let d = $from.depth; d > 0; d--) {
+            const name = $from.node(d).type.name
+            if (name === 'tableCell' || name === 'tableHeader') {
+              isInsideCell = true
+              break
+            }
+          }
+
+          if (isInsideCell) {
+            event.preventDefault()
+            const hardBreakType = state.schema.nodes.hardBreak
+            if (hardBreakType) {
+              const tr = state.tr.replaceSelectionWith(hardBreakType.create()).scrollIntoView()
+              dispatch(tr)
+              return true
+            }
+          }
+        }
+        return false
       },
       handlePaste(view, event) {
         const clipboardData = event.clipboardData
@@ -977,6 +1509,84 @@ export default function RichTextEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])
 
+  // Lắng nghe sự kiện chèn Audio từ danh sách Audio bên ngoài vào ngay vị trí con trỏ
+  useEffect(() => {
+    if (!editor) return
+    const handleInsertAudioEvent = (e: any) => {
+      const { src, title, description } = e.detail || {}
+      if (src && editor) {
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'customAudio',
+            attrs: {
+              src: src.trim(),
+              title: title?.trim() || 'Bài nghe (Audio)',
+              description: description?.trim() || '',
+            },
+          })
+          .run()
+      }
+    }
+
+    const handleRemoveAudioEvent = (e: any) => {
+      const { src } = e.detail || {}
+      if (src && editor) {
+        const tr = editor.state.tr
+        let deleted = false
+        const toDelete: { from: number; to: number }[] = []
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'customAudio' && node.attrs.src === src) {
+            toDelete.push({ from: pos, to: pos + node.nodeSize })
+          }
+        })
+        for (let i = toDelete.length - 1; i >= 0; i--) {
+          tr.delete(toDelete[i].from, toDelete[i].to)
+          deleted = true
+        }
+        if (deleted) {
+          editor.view.dispatch(tr)
+        }
+      }
+    }
+
+    window.addEventListener('insert-audio-to-tiptap', handleInsertAudioEvent)
+    window.addEventListener('remove-audio-from-tiptap', handleRemoveAudioEvent)
+    return () => {
+      window.removeEventListener('insert-audio-to-tiptap', handleInsertAudioEvent)
+      window.removeEventListener('remove-audio-from-tiptap', handleRemoveAudioEvent)
+    }
+  }, [editor])
+
+  // Xử lý khi người dùng nhấn trực tiếp vào nút "✕ Xóa audio" ngay trên khối audio trong editor
+  const handleWrapperClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement
+    const deleteBtn = target.closest('[data-delete-audio]') as HTMLElement
+    if (deleteBtn && editor) {
+      e.preventDefault()
+      e.stopPropagation()
+      const src = deleteBtn.getAttribute('data-delete-audio')
+      if (src && window.confirm('Bạn có muốn gỡ phần nghe audio này khỏi bài đọc không?')) {
+        const tr = editor.state.tr
+        let deleted = false
+        const toDelete: { from: number; to: number }[] = []
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'customAudio' && node.attrs.src === src) {
+            toDelete.push({ from: pos, to: pos + node.nodeSize })
+          }
+        })
+        for (let i = toDelete.length - 1; i >= 0; i--) {
+          tr.delete(toDelete[i].from, toDelete[i].to)
+          deleted = true
+        }
+        if (deleted) {
+          editor.view.dispatch(tr)
+        }
+      }
+    }
+  }
+
   if (!editor) {
     return (
       <div className={cn('border-2 border-[#1D2B4F] bg-[#FFFDF7] flex items-center justify-center shadow-[4px_4px_0_#1D2B4F]', className)} style={{ minHeight }}>
@@ -986,19 +1596,20 @@ export default function RichTextEditor({
   }
 
   return (
-    <div className={cn('border-2 border-[#1D2B4F] bg-[#FFFDF7] shadow-[4px_4px_0_#1D2B4F] overflow-hidden transition-all relative', className)}>
-      <Toolbar editor={editor} />
-      <EditorContent
-        editor={editor}
-        style={{ minHeight }}
-        className="overflow-auto bg-[#FFFDF7]"
-      />
-      {/* Thanh điều khiển nổi ngay dưới bảng khi đang thao tác */}
-      <TableInplaceControls
-        editor={editor}
-        pasteDirection={pasteDirection}
-        onToggleDirection={() => setPasteDirection((d) => (d === 'horizontal' ? 'vertical' : 'horizontal'))}
-      />
+    <div className={cn('border-2 border-[#1D2B4F] bg-[#FFFDF7] shadow-[4px_4px_0_#1D2B4F] transition-all', className)}>
+      <Toolbar editor={editor} availableAudios={availableAudios} />
+      <div ref={editorWrapperRef} onClick={handleWrapperClick} className="relative bg-[#FFFDF7]">
+        <EditorContent
+          editor={editor}
+          style={{ minHeight }}
+          className="bg-[#FFFDF7]"
+        />
+        {/* Thanh điều khiển nổi xuất hiện ngay tại vị trí bảng đang thao tác */}
+        <TableInplaceControls
+          editor={editor}
+          containerRef={editorWrapperRef}
+        />
+      </div>
     </div>
   )
 }

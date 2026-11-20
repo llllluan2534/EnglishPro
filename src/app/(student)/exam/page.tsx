@@ -115,19 +115,23 @@ export default async function ExamPage({
           background-size:100% 34px;
           font-family:'Inter',sans-serif;
           color:var(--ink);
-          padding:0 0 80px;
           min-height: 100vh;
+          display: flex;
+          flex-direction: column;
         }
         .studio-exam * { box-sizing:border-box; }
         
         .studio-exam .page {
           max-width:1180px;
+          width: 100%;
           margin:0 auto;
-          padding:40px 32px 0 96px;
+          padding:40px 32px 80px 96px;
           position:relative;
+          flex: 1;
+          min-height: 100vh;
         }
         .studio-exam .margin-rule {
-          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55;
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
         }
         .studio-exam .margin-rule::before {
           content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);

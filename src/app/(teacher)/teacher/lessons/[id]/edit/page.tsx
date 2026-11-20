@@ -48,15 +48,21 @@ export default async function TeacherEditLessonPage({ params }: Props) {
 
   // Tách các content blocks
   let textHtml = ''
-  let audioUrl: string | null = null
   let videoUrl = ''
+  const audios: Array<{ id?: string; url: string; title: string; description?: string; transcript?: string }> = []
 
   for (const block of lesson.contents) {
     const c = block.content as any
     if (block.type === 'text' && c?.html) {
       textHtml = c.html
     } else if (block.type === 'audio' && c?.url) {
-      audioUrl = c.url
+      audios.push({
+        id: block.id,
+        url: c.url,
+        title: c.title || `Track ${String(audios.length + 1).padStart(2, '0')}: Audio ${audios.length + 1}`,
+        description: c.description || '',
+        transcript: c.transcript || '',
+      })
     } else if (block.type === 'video' && c?.url) {
       videoUrl = c.url
     }
@@ -70,7 +76,8 @@ export default async function TeacherEditLessonPage({ params }: Props) {
     difficulty: lesson.difficulty as any,
     order: lesson.order,
     htmlContent: textHtml,
-    audioUrl,
+    audioUrl: audios[0]?.url || null,
+    audios,
     videoUrl,
     status: lesson.status,
     vocabularies: lesson.vocabularies.map(v => ({

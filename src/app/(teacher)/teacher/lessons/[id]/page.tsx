@@ -330,10 +330,17 @@ export default async function TeacherLessonDetailPage({ params }: Props) {
                       )}
 
                       {block.type === 'audio' && content?.url && (
-                        <div className="p-3 bg-[#FBF6EC] border border-[#1D2B4F] space-y-2">
-                          <span className="text-xs font-mono font-bold text-[#6B46C1] flex items-center gap-1.5">
-                            <Music size={14} /> File âm thanh bài giảng:
-                          </span>
+                        <div className="p-3.5 bg-[#FBF6EC] border border-[#1D2B4F] space-y-2">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1.5 border-b border-dashed border-[#D8CDAE]">
+                            <span className="text-xs font-mono font-bold text-[#6B46C1] flex items-center gap-1.5">
+                              <Music size={14} /> {content.title || 'File âm thanh bài giảng'}
+                            </span>
+                            {content.description && (
+                              <span className="text-[11px] font-mono text-[#6B7A94] italic">
+                                {content.description}
+                              </span>
+                            )}
+                          </div>
                           <audio controls className="w-full h-10">
                             <source src={content.url} />
                           </audio>

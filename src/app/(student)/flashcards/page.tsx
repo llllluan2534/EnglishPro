@@ -46,19 +46,23 @@ export default async function FlashcardsPage({
           background-size:100% 34px;
           font-family:'Inter',sans-serif;
           color:var(--ink);
-          padding:0 0 80px;
           min-height: 100vh;
+          display: flex;
+          flex-direction: column;
         }
         .studio-flashcards * { box-sizing:border-box; }
         
         .studio-flashcards .page {
           max-width:1180px;
+          width: 100%;
           margin:0 auto;
-          padding:40px 32px 0 96px;
+          padding:40px 32px 80px 96px;
           position:relative;
+          flex: 1;
+          min-height: 100vh;
         }
         .studio-flashcards .margin-rule {
-          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55;
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
         }
         .studio-flashcards .margin-rule::before {
           content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
@@ -102,9 +106,9 @@ export default async function FlashcardsPage({
         .studio-flashcards .rate-btn.easy:hover { background:var(--green); color:var(--paper); border-color:var(--green); }
 
         .studio-flashcards .tips { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
-        .studio-flashcards .tip { background:var(--card); border:1px solid #E4D9BE; border-left:4px solid var(--ink); padding:24px; position:relative;}
+        .studio-flashcards .tip { background:var(--card); border:2px solid var(--ink); border-left:6px solid var(--ink); padding:24px; position:relative; box-shadow:3px 3px 0 var(--ink);}
         .studio-flashcards .tip .num { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--red); font-weight:700; letter-spacing:.1em; margin-bottom:10px; display:block;}
-        .studio-flashcards .tip h3 { font-family:'Fraunces',serif; font-size:17px; margin:0 0 8px;}
+        .studio-flashcards .tip h3 { font-family:'Fraunces',serif; font-size:17px; margin:0 0 8px; color:var(--ink);}
         .studio-flashcards .tip p { font-size:13px; color:var(--ink-soft); line-height:1.6; margin:0;}
 
         @media (max-width:860px){

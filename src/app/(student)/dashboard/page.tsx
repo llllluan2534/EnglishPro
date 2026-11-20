@@ -1,6 +1,7 @@
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
+import { Flame, Layers, Trophy, TrendingUp } from 'lucide-react'
 
 async function getDashboardData(userId: string) {
   const sevenDaysAgo = new Date()
@@ -201,8 +202,9 @@ export default async function DashboardPage() {
           background-size: 100% 34px;
           font-family:'Inter',sans-serif;
           color:var(--ink);
-          padding:0 0 80px;
           min-height: 100vh;
+          display: flex;
+          flex-direction: column;
         }
         
         .studio-dashboard * {
@@ -211,9 +213,12 @@ export default async function DashboardPage() {
 
         .studio-dashboard .page {
           max-width:1180px;
+          width: 100%;
           margin:0 auto;
-          padding:40px 32px 0 96px;
+          padding:40px 32px 80px 96px;
           position:relative;
+          flex: 1;
+          min-height: 100vh;
         }
 
         .studio-dashboard .margin-rule {
@@ -224,6 +229,7 @@ export default async function DashboardPage() {
           width:2px;
           background:var(--red);
           opacity:.55;
+          pointer-events: none;
         }
         .studio-dashboard .margin-rule::before {
           content:'';
@@ -328,13 +334,22 @@ export default async function DashboardPage() {
         }
         .studio-dashboard .stat {
           background:var(--card);
-          border:1px solid #E4D9BE;
-          padding:22px;
+          border:2px solid var(--ink);
+          padding:20px 22px;
           position:relative;
-          transition:transform .15s ease;
+          box-shadow:4px 4px 0 var(--ink);
+          transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
         }
         .studio-dashboard .stat:hover {
           transform:translateY(-2px);
+          box-shadow:6px 6px 0 var(--ink);
+          background:#FDFBF4;
+        }
+        .studio-dashboard .stat .head {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          margin-bottom:12px;
         }
         .studio-dashboard .stat .label {
           font-family:'JetBrains Mono',monospace;
@@ -342,29 +357,27 @@ export default async function DashboardPage() {
           letter-spacing:.08em;
           text-transform:uppercase;
           color:var(--ink-soft);
-          margin-bottom:12px;
+          font-weight:700;
         }
         .studio-dashboard .stat .val {
           font-family:'Fraunces',serif;
-          font-size:38px;
-          font-weight:600;
-          line-height:1;
+          font-size:36px;
+          font-weight:700;
+          line-height:1.05;
           margin-bottom:6px;
+          color:var(--ink);
         }
         .studio-dashboard .stat .val span {
-          font-size:18px;
+          font-size:16px;
           font-family:'Inter',sans-serif;
-          font-weight:400;
+          font-weight:500;
           color:var(--ink-soft);
-          margin-left:4px;
+          margin-left:5px;
         }
         .studio-dashboard .stat .sub {
-          font-size:12px;
+          font-family:'JetBrains Mono',monospace;
+          font-size:11px;
           color:var(--ink-soft);
-        }
-        .studio-dashboard .stat.accent {
-          border-color:var(--red);
-          background:linear-gradient(180deg,#FFFDF7 0%,#FBF4ED 100%);
         }
         .studio-dashboard .stat.accent .val {
           color:var(--red);
@@ -405,17 +418,20 @@ export default async function DashboardPage() {
         }
         .studio-dashboard .topic-card {
           background:var(--card);
-          border:1px solid #E4D9BE;
-          padding:24px;
+          border:2px solid var(--ink);
+          padding:22px;
           text-decoration:none;
           color:inherit;
           display:flex;
           flex-direction:column;
           position:relative;
-          transition:border-color .15s ease;
+          box-shadow:4px 4px 0 var(--ink);
+          transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
         }
         .studio-dashboard .topic-card:hover {
-          border-color:var(--ink);
+          transform:translateY(-2px);
+          box-shadow:6px 6px 0 var(--ink);
+          background:#FDFBF4;
         }
         .studio-dashboard .topic-card .grade {
           font-family:'JetBrains Mono',monospace;
@@ -479,39 +495,50 @@ export default async function DashboardPage() {
 
         .studio-dashboard .achievements {
           background:var(--card);
-          border:1px solid #E4D9BE;
+          border:2px solid var(--ink);
           padding:24px;
+          box-shadow:4px 4px 0 var(--ink);
+          transition:box-shadow .15s ease;
         }
         .studio-dashboard .achievements h3 {
           font-family:'Fraunces',serif;
-          font-size:18px;
-          margin:0 0 18px;
+          font-size:20px;
+          font-weight:700;
+          color:var(--ink);
+          margin:0 0 16px;
+          padding-bottom:12px;
+          border-bottom:2px dashed #D8CDAE;
         }
         .studio-dashboard .ach-item {
           display:flex;
           gap:14px;
           align-items:center;
-          padding:10px 0;
+          padding:12px 10px;
           border-bottom:1px dashed #E7DEC9;
+          border-radius:2px;
+          transition:background .15s ease;
+        }
+        .studio-dashboard .ach-item:hover {
+          background:#FDFBF4;
         }
         .studio-dashboard .ach-item:last-child {
           border-bottom:none;
         }
         .studio-dashboard .ach-badge {
-          width:36px;
-          height:36px;
-          border:1.5px solid var(--ink);
+          width:42px;
+          height:42px;
+          border:2px solid var(--ink);
           display:flex;
           align-items:center;
           justify-content:center;
           font-family:'JetBrains Mono',monospace;
-          font-size:11px;
-          font-weight:700;
-          background:#FAF6EE;
+          font-size:12px;
+          font-weight:800;
           flex-shrink:0;
+          box-shadow:2px 2px 0 var(--ink);
         }
-        .studio-dashboard .ach-item .t { font-size:13px; font-weight:600; }
-        .studio-dashboard .ach-item .s { font-size:11px; color:var(--ink-soft); }
+        .studio-dashboard .ach-item .t { font-size:14px; font-weight:700; color:var(--ink); }
+        .studio-dashboard .ach-item .s { font-size:12px; color:var(--ink-soft); line-height:1.4; margin-top:2px; }
 
         @media (max-width:860px){
           .studio-dashboard .page {padding-left:56px;}
@@ -542,23 +569,38 @@ export default async function DashboardPage() {
 
           <div className="stats">
             <div className="stat accent">
-              <div className="label">Chuỗi học</div>
+              <div className="head">
+                <span className="label">Chuỗi học</span>
+                <Flame size={18} className="text-[#C1432E]" />
+              </div>
               <div className="val">{streak?.currentStreak ?? 0}<span>ngày</span></div>
               <div className="sub">Giữ lửa mỗi ngày nhé</div>
             </div>
+
             <div className="stat">
-              <div className="label">Cần ôn</div>
+              <div className="head">
+                <span className="label">Cần ôn</span>
+                <Layers size={18} className="text-[#3D5A80]" />
+              </div>
               <div className="val">{dueCount}<span>thẻ</span></div>
               <div className="sub">Đến lúc ôn bài rồi</div>
             </div>
+
             <div className="stat">
-              <div className="label">Hạng tuần</div>
-              <div className="val">#{weeklyRank}</div>
+              <div className="head">
+                <span className="label">Hạng tuần</span>
+                <Trophy size={18} className="text-[#E3A73B]" />
+              </div>
+              <div className="val" style={{ color: '#E3A73B' }}>#{weeklyRank}</div>
               <div className="sub">{weeklyRank <= 3 ? 'Top dẫn đầu bảng' : 'Bảng xếp hạng chung'}</div>
             </div>
+
             <div className="stat">
-              <div className="label">Tăng trưởng XP</div>
-              <div className="val">+{weeklyXPGrowth}</div>
+              <div className="head">
+                <span className="label">Tăng trưởng XP</span>
+                <TrendingUp size={18} className="text-[#4C7A6B]" />
+              </div>
+              <div className="val" style={{ color: '#4C7A6B' }}>+{weeklyXPGrowth}</div>
               <div className="sub">7 ngày gần nhất</div>
             </div>
           </div>
@@ -659,18 +701,21 @@ export default async function DashboardPage() {
                       <div
                         className={`ach-badge ${
                           badge.isEarned
-                            ? 'bg-[#DCE9E3] text-[#4C7A6B] border-[#4C7A6B]'
-                            : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9]'
+                            ? 'bg-[#DCE9E3] text-[#4C7A6B] shadow-[2px_2px_0_#4C7A6B]'
+                            : 'bg-[#FBF6EC] text-[#6B7A94] shadow-[2px_2px_0_#D8CDAE]'
                         }`}
                       >
                         {badge.iconText}
                       </div>
-                      <div>
-                        <div className="t flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="t flex items-center gap-2 flex-wrap">
                           <span>{badge.name}</span>
                           {badge.isEarned && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 bg-[#DCE9E3] text-[#4C7A6B] rounded">
-                              Đã đạt
+                            <span
+                              className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-[#DCE9E3] text-[#4C7A6B] border border-[#4C7A6B]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              ĐÃ ĐẠT
                             </span>
                           )}
                         </div>

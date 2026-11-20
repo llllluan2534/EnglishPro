@@ -3,6 +3,7 @@ import PracticeSession from '@/components/practice/PracticeSession'
 import { prisma } from '@/lib/prisma'
 import { Skill } from '@prisma/client'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 
 interface Props {
   params: Promise<{ skill: string }>
@@ -67,18 +68,22 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
           background-size:100% 34px;
           font-family:'Inter',sans-serif;
           color:var(--ink);
-          padding:0 0 80px;
           min-height: 100vh;
+          display: flex;
+          flex-direction: column;
         }
         
         .studio-practice .page {
           max-width:1180px;
+          width: 100%;
           margin:0 auto;
-          padding:40px 32px 0 96px;
+          padding:40px 32px 80px 96px;
           position:relative;
+          flex: 1;
+          min-height: 100vh;
         }
         .studio-practice .margin-rule {
-          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55;
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
         }
         .studio-practice .margin-rule::before {
           content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
@@ -96,6 +101,29 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
         }
         .studio-practice .hero h1 { font-family:'Fraunces',serif; font-weight:600; font-size:44px; line-height:1.08; margin:0 0 14px; letter-spacing:-.01em; }
         
+        .studio-practice .back-badge {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--ink);
+          background: var(--card);
+          text-decoration: none;
+          padding: 8px 16px;
+          border: 2px solid var(--ink);
+          box-shadow: 3px 3px 0 var(--red);
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          transition: all 0.15s ease;
+          white-space: nowrap;
+        }
+        .studio-practice .back-badge:hover {
+          background: var(--paper);
+          transform: translate(1px, 1px);
+          box-shadow: 2px 2px 0 var(--red);
+          color: var(--red);
+        }
+
         .studio-practice .topic-card {
           background: var(--card);
           border: 1px solid #E4D9BE;
@@ -143,10 +171,26 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
         <div className="page">
           <div className="margin-rule"></div>
           
+          <div className="mb-4">
+            <Link
+              href="/practice"
+              className="inline-flex items-center gap-2 text-xs font-mono font-bold tracking-wider text-[#6B7A94] uppercase hover:text-[#C1432E] transition-colors"
+            >
+              <ArrowLeft size={14} />
+              <span>Tất cả kỹ năng</span>
+            </Link>
+          </div>
+
           <div className="hero">
             <div>
               <div className="eyebrow">Phiên luyện tập</div>
               <h1>Kỹ năng {skillName}</h1>
+            </div>
+            <div>
+              <Link href="/practice" className="back-badge">
+                <ArrowLeft size={14} className="text-[#C1432E]" />
+                <span>CHỌN KỸ NĂNG KHÁC</span>
+              </Link>
             </div>
           </div>
           
@@ -202,10 +246,23 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
             </div>
           ) : (
             <div>
-              <div className="mb-4">
-                <Link href={`/practice/${skill.toLowerCase()}`} className="text-[#C1432E] font-bold font-mono hover:underline inline-flex items-center gap-1">
-                  &larr; Đổi chủ đề
-                </Link>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-dashed border-[#D3CAB6]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href={`/practice/${skill.toLowerCase()}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF7] border border-[#1D2B4F] text-xs font-mono font-bold text-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] hover:bg-[#FBF6EC] hover:text-[#C1432E] transition-all"
+                  >
+                    <ArrowLeft size={12} />
+                    <span>Đổi chủ đề</span>
+                  </Link>
+                  <span className="text-[#D3CAB6] font-mono text-xs">/</span>
+                  <Link
+                    href="/practice"
+                    className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#6B7A94] hover:text-[#C1432E] hover:underline transition-colors"
+                  >
+                    <span>Chọn kỹ năng khác</span>
+                  </Link>
+                </div>
               </div>
               <PracticeSession skill={skill} topicId={topicId} />
             </div>

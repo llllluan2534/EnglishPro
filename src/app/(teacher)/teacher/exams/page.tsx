@@ -2,9 +2,9 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { 
+import {
   Award, Clock, Plus, FileText, BarChart2,
-  CheckCircle2, AlertCircle, BookOpen, Users 
+  CheckCircle2, AlertCircle, BookOpen, Users
 } from 'lucide-react'
 import { ExamType, ContentStatus } from '@prisma/client'
 import TeacherExamCardActions from '@/components/teacher/TeacherExamCardActions'
@@ -74,7 +74,7 @@ export default async function TeacherExamsPage({
   const totalExams = exams.length
   const publishedExams = exams.filter(e => e.status === ContentStatus.PUBLISHED).length
   const totalAttemptsCount = exams.reduce((acc, e) => acc + e.attempts.length, 0)
-  
+
   const allScores = exams.flatMap(e => e.attempts.map(a => a.score ?? 0))
   const avgScore = allScores.length > 0
     ? (allScores.reduce((a, b) => a + b, 0) / allScores.length).toFixed(1)
@@ -102,13 +102,14 @@ export default async function TeacherExamsPage({
         .studio-teacher-exam * { box-sizing:border-box; }
         
         .studio-teacher-exam .page {
-          max-width:1200px;
-          margin:0 auto;
+          max-width:1400px;
+          width: 100%;
+          margin:0;
           padding:40px 32px 0 96px;
           position:relative;
         }
         .studio-teacher-exam .margin-rule {
-          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55;
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
         }
         .studio-teacher-exam .margin-rule::before {
           content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
@@ -213,52 +214,49 @@ export default async function TeacherExamsPage({
           </div>
 
           {/* Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-[#E7DEC9]">
-            {/* Grade Tabs */}
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-              <span className="text-[#6B7A94] uppercase tracking-wider mr-2 text-[11px]">Khối lớp:</span>
-              {[
-                { label: 'Tất cả', val: 'ALL' },
-                { label: 'Lớp 10', val: '10' },
-                { label: 'Lớp 11', val: '11' },
-                { label: 'Lớp 12', val: '12' },
-              ].map((tab) => {
-                const active = selectedGrade === tab.val
-                return (
-                  <Link
-                    key={tab.val}
-                    href={`/teacher/exams?grade=${tab.val}${selectedType !== 'ALL' ? `&type=${selectedType}` : ''}`}
-                    className={`px-3.5 py-1.5 border-2 transition-all ${
-                      active
-                        ? 'bg-[#1D2B4F] text-white border-[#1D2B4F] shadow-[2px_2px_0_#C1432E]'
-                        : 'bg-[#FFFDF7] text-[#1D2B4F] border-[#E7DEC9] hover:border-[#1D2B4F]'
-                    }`}
-                  >
-                    {tab.label}
-                  </Link>
-                )
-              })}
-            </div>
+            <div className="bg-[#FFFDF7] border-2 border-[#1D2B4F] p-4 shadow-[4px_4px_0_#1D2B4F] mb-8 space-y-4">
+              {/* Grade Tabs */}
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                <span className="text-[#6B7A94] uppercase tracking-wider mr-2 text-[11px]">Khối lớp:</span>
+                {[
+                  { label: 'Tất cả', val: 'ALL' },
+                  { label: 'Khối 10', val: '10' },
+                  { label: 'Khối 11', val: '11' },
+                  { label: 'Khối 12', val: '12' },
+                ].map((tab) => {
+                  const active = selectedGrade === tab.val
+                  return (
+                    <Link
+                      key={tab.val}
+                      href={`/teacher/exams?grade=${tab.val}${selectedType !== 'ALL' ? `&type=${selectedType}` : ''}`}
+                      className={`px-3.5 py-1.5 border-2 transition-all ${active
+                          ? 'bg-[#1D2B4F] text-white border-[#1D2B4F] shadow-[2px_2px_0_#C1432E]'
+                          : 'bg-[#FFFDF7] text-[#1D2B4F] border-[#E7DEC9] hover:border-[#1D2B4F]'
+                        }`}
+                    >
+                      {tab.label}
+                    </Link>
+                  )
+                })}
+              </div>
 
-            {/* Type Tabs */}
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-              <span className="text-[#6B7A94] uppercase tracking-wider mr-2 text-[11px]">Dạng đề:</span>
-              {[
-                { label: 'Tất cả', val: 'ALL' },
-                { label: 'THPT 2026', val: 'NATIONAL_MOCK' },
-                { label: 'Giữa kỳ', val: 'MID_TERM' },
-                { label: 'Cuối kỳ', val: 'FINAL_EXAM' },
-              ].map((tab) => {
-                const active = selectedType === tab.val
-                return (
-                  <Link
-                    key={tab.val}
-                    href={`/teacher/exams?type=${tab.val}${selectedGrade !== 'ALL' ? `&grade=${selectedGrade}` : ''}`}
-                    className={`px-3 py-1.5 border-2 transition-all ${
-                      active
-                        ? 'bg-[#C1432E] text-white border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F]'
-                        : 'bg-[#FFFDF7] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F] hover:text-[#1D2B4F]'
-                    }`}
+              {/* Type Tabs */}
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold pt-3 border-t border-[#E7DEC9]" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                  <span className="text-[#6B7A94] uppercase tracking-wider mr-2 text-[11px]">Dạng đề:</span>
+                  {[
+                    { label: 'Tất cả', val: 'ALL' },
+                    { label: 'THPT 2026', val: 'NATIONAL_MOCK' },
+                    { label: 'Giữa kỳ', val: 'MID_TERM' },
+                    { label: 'Cuối kỳ', val: 'FINAL_EXAM' },
+                  ].map((tab) => {
+                    const active = selectedType === tab.val
+                    return (
+                      <Link
+                        key={tab.val}
+                        href={`/teacher/exams?type=${tab.val}${selectedGrade !== 'ALL' ? `&grade=${selectedGrade}` : ''}`}
+                                ? 'bg-[#C1432E] text-white border-[#1D2B4F]'
+                                : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F] hover:text-[#1D2B4F]'
+                            }`}
                   >
                     {tab.label}
                   </Link>
@@ -340,11 +338,11 @@ export default async function TeacherExamsPage({
                         </div>
 
                         <span
-                          className={`flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-mono font-bold border ${
-                            isPublished
-                              ? 'bg-[#DCE9E3] text-[#4C7A6B] border-[#4C7A6B]'
-                              : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9]'
-                          }`}
+                          className={`flex items - center gap - 1.5 px - 2.5 py - 0.5 text - [11px] font - mono font - bold border ${
+                      isPublished
+                        ? 'bg-[#DCE9E3] text-[#4C7A6B] border-[#4C7A6B]'
+                        : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9]'
+                    } `}
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
                           {isPublished ? (
