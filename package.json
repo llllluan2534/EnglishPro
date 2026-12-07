@@ -19,6 +19,7 @@
     "db:reset": "prisma migrate reset",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
+    "test:grading": "tsx src/lib/__tests__/grading.test.ts",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {

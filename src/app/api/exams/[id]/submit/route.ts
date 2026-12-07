@@ -1,58 +1,77 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { auth } from '@/lib/auth'
+import { requireAuth } from '@/lib/auth-helpers'
+import { examSubmitSchema } from '@/lib/validations/exam.schema'
+import { gradeExamSubmission } from '@/lib/grading'
 import { addXP, updateStreak } from '@/lib/gamification'
 
 export async function POST(
-  req: Request,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  try {
-    const session = await auth()
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Bạn cần đăng nhập để nộp bài.' }, { status: 401 })
-    }
+  const { user, errorResponse } = await requireAuth()
+  if (errorResponse) return errorResponse
 
-    const userId = session.user.id
+  try {
+    const userId = user.id
     const { id: examId } = await params
     const body = await req.json()
-    const { answers = {}, timeSpent = 0, isAutoSubmit = false } = body
 
-    // 1. Fetch exam along with questions and options (including isCorrect)
+    const parsed = examSubmitSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Dữ liệu nộp bài không hợp lệ', details: parsed.error.flatten().fieldErrors },
+        { status: 400 }
+      )
+    }
+
+    const { answers, timeSpent: clientTimeSpent, isAutoSubmit } = parsed.data
+
+    // 1. Lấy đề thi kèm câu hỏi & đáp án đúng (chỉ xử lý phía server)
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
       include: {
         assignedTo: true,
         sections: {
+          orderBy: { order: 'asc' },
           include: {
             questions: {
+              orderBy: { order: 'asc' },
               include: {
                 question: {
                   include: {
-                    options: true
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+                    options: {
+                      orderBy: { order: 'asc' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     })
 
     if (!exam || exam.status !== 'PUBLISHED') {
-      return NextResponse.json({ error: 'Đề thi không tồn tại hoặc đã bị đóng.' }, { status: 404 })
+      return NextResponse.json(
+        { error: 'Đề thi không tồn tại hoặc đã bị đóng.' },
+        { status: 404 }
+      )
     }
 
     const now = new Date()
-    const isStudent = session.user.role === 'STUDENT'
+    const isStudent = user.role === 'STUDENT'
 
     if (isStudent) {
       // Kiểm tra hạn nộp bài (cho phép grace period 2 phút phòng độ trễ mạng)
       if (exam.endAt && now.getTime() > new Date(exam.endAt).getTime() + 2 * 60 * 1000) {
-        return NextResponse.json({
-          error: 'Thời gian làm bài thi đã kết thúc. Không thể nộp bài vào lúc này.',
-          code: 'EXAM_EXPIRED',
-        }, { status: 403 })
+        return NextResponse.json(
+          {
+            error: 'Thời gian làm bài thi đã kết thúc. Không thể nộp bài vào lúc này.',
+            code: 'EXAM_EXPIRED',
+          },
+          { status: 403 }
+        )
       }
 
       // Kiểm tra giới hạn số lần làm bài
@@ -66,110 +85,68 @@ export async function POST(
         })
 
         if (attemptCount >= exam.maxAttempts) {
-          return NextResponse.json({
-            error: `Bạn đã đạt số lần làm bài tối đa (${exam.maxAttempts}/${exam.maxAttempts}). Không thể nộp thêm lần làm bài nào khác.`,
-            code: 'MAX_ATTEMPTS_REACHED',
-          }, { status: 403 })
+          return NextResponse.json(
+            {
+              error: `Bạn đã đạt số lần làm bài tối đa (${exam.maxAttempts}/${exam.maxAttempts}).`,
+              code: 'MAX_ATTEMPTS_REACHED',
+            },
+            { status: 403 }
+          )
         }
       }
     }
 
-    // 2. Chấm điểm từng câu hỏi
-    let totalScore = 0
-    let maxScore = 0
-    const attemptAnswersToCreate: any[] = []
+    // Kiểm tra và chuẩn hóa thời gian làm bài phía server (không vượt quá duration + 2 phút grace)
+    const maxAllowedSeconds = exam.duration * 60 + 120
+    const safeTimeSpent = Math.min(Math.max(1, clientTimeSpent), maxAllowedSeconds)
 
-    for (const section of exam.sections) {
-      for (const eq of section.questions) {
-        const q = eq.question
-        const points = eq.points || 1
-        maxScore += points
+    // 2. Gom toàn bộ câu hỏi và chấm điểm tập trung qua src/lib/grading.ts
+    const gradableItems = exam.sections.flatMap((section) =>
+      section.questions.map((eq) => ({
+        question: eq.question,
+        points: eq.points || 1,
+      }))
+    )
 
-        const studentAnswer = answers[q.id]
-        let isCorrect = false
-        let pointsEarned = 0
-
-        if (q.type === 'MULTIPLE_CHOICE') {
-          const correctOption = q.options.find(o => o.isCorrect)
-          if (studentAnswer && correctOption && studentAnswer === correctOption.id) {
-            isCorrect = true
-            pointsEarned = points
-          }
-        } else if (q.type === 'MULTIPLE_SELECT') {
-          const correctIds = q.options.filter(o => o.isCorrect).map(o => o.id).sort()
-          const studentIds = Array.isArray(studentAnswer) ? [...studentAnswer].sort() : []
-          if (JSON.stringify(correctIds) === JSON.stringify(studentIds)) {
-            isCorrect = true
-            pointsEarned = points
-          }
-        } else if (q.type === 'FILL_IN_BLANK' || q.type === 'SHORT_ANSWER') {
-          // So sánh đáp án học sinh điền với đáp án đúng của câu hỏi
-          const correctOption = q.options.find(o => o.isCorrect)
-          const content = typeof q.content === 'string' ? JSON.parse(q.content) : q.content
-          const expectedRaw = (correctOption?.text || content?.expected || '').trim()
-
-          if (typeof studentAnswer === 'string' && expectedRaw.length > 0) {
-            // Chuẩn hóa: lowercase, bỏ dấu câu ở cuối (chấm, hỏi), gom khoảng trắng thừa
-            const normalize = (str: string) =>
-              str
-                .toLowerCase()
-                .trim()
-                .replace(/[.,!?;:]+$/, '')
-                .replace(/\s+/g, ' ')
-
-            if (normalize(studentAnswer) === normalize(expectedRaw)) {
-              isCorrect = true
-              pointsEarned = points
-            }
-          }
-        }
-
-        totalScore += pointsEarned
-
-        attemptAnswersToCreate.push({
-          questionId: q.id,
-          answer: typeof studentAnswer === 'object'
-            ? studentAnswer
-            : { text: studentAnswer || '', selectedOptionId: typeof studentAnswer === 'string' && studentAnswer.startsWith('cm') ? studentAnswer : null },
-          isCorrect,
-          score: pointsEarned,
-          feedback: isCorrect ? 'Chính xác' : 'Chưa chính xác'
-        })
-      }
-    }
-
-    const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0
-    // Quy đổi điểm hệ 10
-    const scoreOnScale10 = maxScore > 0 ? Math.round(((totalScore / maxScore) * 10) * 10) / 10 : 0
     const passingScore = exam.passingScore ?? 50
-    const isPassed = percentage >= passingScore
+    const graded = gradeExamSubmission(gradableItems, answers, passingScore)
 
-    // 3. Tạo record ExamAttempt và AttemptAnswer trong transaction
+    const attemptAnswersToCreate = graded.results.map((r) => ({
+      questionId: r.questionId,
+      answer: r.normalizedAnswer,
+      isCorrect: r.isCorrect,
+      score: r.score,
+      feedback: r.feedback,
+    }))
+
+    // 3. Lưu ExamAttempt và AttemptAnswer trong transaction
     const attempt = await prisma.$transaction(async (tx) => {
-      const createdAttempt = await tx.examAttempt.create({
+      return tx.examAttempt.create({
         data: {
           userId,
           examId,
-          score: scoreOnScale10,
+          score: graded.scoreOnScale10,
           maxScore: 10,
-          percentage,
-          isPassed,
-          timeSpent,
+          percentage: graded.percentage,
+          isPassed: graded.isPassed,
+          timeSpent: safeTimeSpent,
           isAutoSubmit,
-          submittedAt: new Date(),
+          submittedAt: now,
           answers: {
-            create: attemptAnswersToCreate
-          }
-        }
+            create: attemptAnswersToCreate,
+          },
+        },
       })
-
-      return createdAttempt
     })
 
     // 4. Cộng XP và cập nhật chuỗi học
     let xpGained = 0
     try {
-      const xpAction = isPassed ? (percentage === 100 ? 'EXAM_PERFECT' : 'EXAM_PASS') : 'LESSON_COMPLETE'
+      const xpAction = graded.isPassed
+        ? graded.percentage === 100
+          ? 'EXAM_PERFECT'
+          : 'EXAM_PASS'
+        : 'LESSON_COMPLETE'
       const xpRes = await addXP(userId, xpAction, exam.id)
       xpGained = xpRes.addedXP
       await updateStreak(userId)
@@ -180,16 +157,20 @@ export async function POST(
     return NextResponse.json({
       success: true,
       attemptId: attempt.id,
-      score: scoreOnScale10,
+      score: graded.scoreOnScale10,
       maxScore: 10,
-      percentage,
-      isPassed,
-      timeSpent,
+      percentage: graded.percentage,
+      isPassed: graded.isPassed,
+      pendingManualCount: graded.pendingManualCount,
+      timeSpent: safeTimeSpent,
       xpGained,
       showResult: exam.showResult,
     })
   } catch (error) {
-    console.error('Error submitting exam:', error)
-    return NextResponse.json({ error: 'Có lỗi xảy ra khi nộp bài thi.' }, { status: 500 })
+    console.error('[EXAM_SUBMIT_ERROR]', error)
+    return NextResponse.json(
+      { error: 'Có lỗi xảy ra khi nộp bài thi.' },
+      { status: 500 }
+    )
   }
 }

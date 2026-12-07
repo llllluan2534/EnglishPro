@@ -1,33 +1,68 @@
+import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 
-async function getTopics(gradeFilter?: string) {
+async function getTopicsWithProgress(gradeFilter?: string, userId?: string) {
   const whereClause: any = { status: 'PUBLISHED' }
-  if (gradeFilter) {
+  if (gradeFilter && gradeFilter !== 'ALL') {
     whereClause.grade = parseInt(gradeFilter)
   }
-  
-  return await prisma.topic.findMany({
+
+  const topics = await prisma.topic.findMany({
     where: whereClause,
     orderBy: [{ grade: 'asc' }, { order: 'asc' }],
     include: {
-      _count: { select: { lessons: true } },
+      lessons: {
+        where: { status: 'PUBLISHED' },
+        select: {
+          id: true,
+          progress: userId
+            ? {
+                where: { userId, isCompleted: true },
+                select: { isCompleted: true },
+              }
+            : false,
+        },
+      },
     },
+  })
+
+  return topics.map((topic) => {
+    const totalLessons = topic.lessons.length
+    const completedLessons = userId
+      ? topic.lessons.filter((l: any) => l.progress && l.progress.length > 0).length
+      : 0
+    return {
+      ...topic,
+      totalLessons,
+      completedLessons,
+      progressPercent: totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0,
+    }
   })
 }
 
-// Next.js 15+ searchParams are Promises
-export default async function LearnPage({ searchParams }: { searchParams: Promise<{ grade?: string }> | { grade?: string } }) {
-  // Resolve searchParams safely for both Next 14 and 15
-  const resolvedSearchParams = await Promise.resolve(searchParams)
-  const grade = resolvedSearchParams?.grade
+export default async function LearnPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ grade?: string }> | { grade?: string }
+}) {
+  const [session, resolvedSearchParams] = await Promise.all([
+    auth(),
+    Promise.resolve(searchParams),
+  ])
 
-  const topics = await getTopics(grade)
+  const userGrade = session?.user?.grade ? String(session.user.grade) : undefined
+  // Nếu học sinh chưa chọn bộ lọc grade trên URL thì mặc định lọc theo lớp của học sinh (hoặc hiện tất cả nếu chọn ALL)
+  const rawGradeParam = resolvedSearchParams?.grade
+  const activeGrade = rawGradeParam ?? (userGrade || 'ALL')
+
+  const topics = await getTopicsWithProgress(activeGrade, session?.user?.id)
 
   return (
     <>
-      <style dangerouslySetInnerHTML={{
-        __html: `
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         :root{
           --paper:#FBF6EC; --paper-line:#E7DEC9; --ink:#1D2B4F; --ink-soft:#6B7A94;
           --red:#C1432E; --red-soft:#F3DAD3; --gold:#E3A73B; --gold-soft:#FBEACB;
@@ -79,7 +114,7 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
           font-size:15px; color:var(--ink-soft); max-width:520px; line-height:1.6; margin:0;
         }
 
-        .studio-learn .filter-row { display:flex; gap:10px; margin-bottom:32px; flex-wrap:wrap; }
+        .studio-learn .filter-row { display:flex; gap:10px; margin-bottom:32px; flex-wrap:wrap; align-items:center; }
         .studio-learn .filter-chip { 
           font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; padding:8px 16px; border:1px solid var(--ink); color:var(--ink); background:transparent; letter-spacing:.04em; cursor:pointer; text-decoration:none;
         }
@@ -109,8 +144,9 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
           content:''; position:absolute; top:0; right:0; width:24px; height:24px; background:var(--paper);
           clip-path: polygon(0 0, 0 100%, 100% 100%); border-bottom:2px solid var(--ink); border-left:2px solid var(--ink);
         }
-        .studio-learn .topic-card .row { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;}
+        .studio-learn .topic-card .row { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; padding-right:16px;}
         .studio-learn .topic-card .grade { font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; color:var(--paper); background:var(--ink); padding:3px 8px; letter-spacing:.05em;}
+        .studio-learn .topic-card .progress-badge { font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:700; padding:2px 7px; border:1px solid var(--green); color:var(--green); background:var(--green-soft);}
         .studio-learn .topic-card h3 { font-family:'Fraunces',serif; font-size:19px; font-weight:600; margin:0 0 10px; line-height:1.3; color:var(--ink); transition: color 0.2s;}
         .studio-learn .topic-card:hover h3 { color:var(--red); }
         .studio-learn .topic-card p { font-size:13px; color:var(--ink-soft); line-height:1.55; margin:0 0 20px; flex:1;}
@@ -127,8 +163,9 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
           .studio-learn .topics-grid {grid-template-columns:1fr 1fr;}
         }
         @media (max-width:600px){ .studio-learn .topics-grid {grid-template-columns:1fr;} }
-        `
-      }} />
+        `,
+        }}
+      />
 
       <div className="studio-learn">
         <div className="page">
@@ -136,47 +173,80 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
 
           <div className="page-head">
             <div>
-              <div className="eyebrow">Sổ tay ôn tập</div>
-              <h1>Lộ trình học <em>tập</em></h1>
-              <p>Được thiết kế chuẩn khoa học. Chọn một chủ đề và bắt đầu hành trình nâng band điểm của bạn.</p>
+              <div className="eyebrow">
+                Sổ tay ôn tập {userGrade ? `· Khối lớp ${userGrade}` : ''}
+              </div>
+              <h1>
+                Lộ trình học <em>tập</em>
+              </h1>
+              <p>
+                Được thiết kế chuẩn chương trình GDPT 2018. Chọn một chủ đề và bắt đầu hành trình nâng điểm của bạn.
+              </p>
             </div>
           </div>
 
           <div className="filter-row">
-            <Link href="/learn" className={!grade ? "filter-chip active" : "filter-chip"}>
-              Tất cả
+            <Link
+              href="/learn?grade=ALL"
+              className={activeGrade === 'ALL' ? 'filter-chip active' : 'filter-chip'}
+            >
+              Tất cả khối
             </Link>
-            <Link href="/learn?grade=10" className={grade === '10' ? "filter-chip active" : "filter-chip"}>
-              Lớp 10
+            <Link
+              href="/learn?grade=10"
+              className={activeGrade === '10' ? 'filter-chip active' : 'filter-chip'}
+            >
+              Lớp 10 {userGrade === '10' ? '★' : ''}
             </Link>
-            <Link href="/learn?grade=11" className={grade === '11' ? "filter-chip active" : "filter-chip"}>
-              Lớp 11
+            <Link
+              href="/learn?grade=11"
+              className={activeGrade === '11' ? 'filter-chip active' : 'filter-chip'}
+            >
+              Lớp 11 {userGrade === '11' ? '★' : ''}
             </Link>
-            <Link href="/learn?grade=12" className={grade === '12' ? "filter-chip active" : "filter-chip"}>
-              Lớp 12
+            <Link
+              href="/learn?grade=12"
+              className={activeGrade === '12' ? 'filter-chip active' : 'filter-chip'}
+            >
+              Lớp 12 {userGrade === '12' ? '★' : ''}
             </Link>
           </div>
 
           <div className="topics-grid">
             {topics.length > 0 ? (
-              topics.map(topic => (
+              topics.map((topic) => (
                 <Link key={topic.id} href={`/learn/${topic.id}`} className="topic-card">
                   <div className="topic-card-inner">
                     <div className="row">
                       <span className="grade">LỚP {topic.grade}</span>
+                      {topic.completedLessons > 0 && (
+                        <span className="progress-badge">
+                          {topic.completedLessons}/{topic.totalLessons} HOÀN THÀNH ({topic.progressPercent}%)
+                        </span>
+                      )}
                     </div>
                     <h3>{topic.title}</h3>
                     <p>{topic.description || 'Không có mô tả'}</p>
                     <div className="foot">
-                      <span>{topic._count.lessons} bài học</span>
-                      <span className="go">Vào học &rarr;</span>
+                      <span>{topic.totalLessons} bài học</span>
+                      <span className="go">
+                        {topic.completedLessons > 0 ? 'Tiếp tục →' : 'Vào học →'}
+                      </span>
                     </div>
                   </div>
                 </Link>
               ))
             ) : (
               <div className="empty">
-                <p>Hiện chưa có chủ đề nào phù hợp.</p>
+                <p>Hiện chưa có chủ đề nào phù hợp cho bộ lọc này.</p>
+                {activeGrade !== 'ALL' && (
+                  <Link
+                    href="/learn?grade=ALL"
+                    className="inline-block mt-4 px-4 py-2 bg-[#1D2B4F] text-white font-mono text-xs font-bold"
+                  >
+                    XEM TẤT CẢ CÁC KHỐI LỚP
+                  </Link>
+                )}
               </div>
             )}
           </div>

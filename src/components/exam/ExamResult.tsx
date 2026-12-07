@@ -47,6 +47,12 @@ interface ExamResultProps {
 
 export default function ExamResult({ data }: ExamResultProps) {
   const [filter, setFilter] = useState<'ALL' | 'CORRECT' | 'WRONG'>('ALL')
+  const [retryMode, setRetryMode] = useState(false)
+  const [retryIndex, setRetryIndex] = useState(0)
+  const [retrySelections, setRetrySelections] = useState<Record<string, string>>({})
+  const [retryChecked, setRetryChecked] = useState<Record<string, boolean>>({})
+
+  const wrongQuestions = data.answers.filter((ans) => ans.isCorrect === false)
 
   useEffect(() => {
     if (data.isPassed) {
@@ -144,15 +150,195 @@ export default function ExamResult({ data }: ExamResultProps) {
             <span>Về danh sách đề thi</span>
           </Link>
 
-          <Link
-            href={`/exam/${data.examId}`}
-            className="flex items-center gap-2 px-6 py-2.5 border-2 border-[#1D2B4F] bg-[#C1432E] text-white font-bold text-sm hover:bg-[#A53826] transition-all shadow-[2px_2px_0_#1D2B4F]"
-          >
-            <RotateCcw size={16} />
-            <span>Làm lại bài thi</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {wrongQuestions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRetryMode((prev) => !prev)
+                  setRetryIndex(0)
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#E3A73B] text-[#1D2B4F] font-bold text-sm hover:bg-[#d5972a] transition-all shadow-[2px_2px_0_#1D2B4F] cursor-pointer"
+              >
+                <RotateCcw size={16} />
+                <span>
+                  {retryMode
+                    ? 'Đóng chế độ ôn câu sai'
+                    : `Làm lại các câu sai (${wrongQuestions.length} câu)`}
+                </span>
+              </button>
+            )}
+
+            <Link
+              href={`/exam/${data.examId}`}
+              className="flex items-center gap-2 px-6 py-2.5 border-2 border-[#1D2B4F] bg-[#C1432E] text-white font-bold text-sm hover:bg-[#A53826] transition-all shadow-[2px_2px_0_#1D2B4F]"
+            >
+              <RotateCcw size={16} />
+              <span>Làm lại toàn bộ đề</span>
+            </Link>
+          </div>
         </div>
       </div>
+
+      {/* Interactive Retry Wrong Questions Panel */}
+      {retryMode && wrongQuestions.length > 0 && (() => {
+        const currentWrong = wrongQuestions[Math.min(retryIndex, wrongQuestions.length - 1)]
+        const qKey = String(currentWrong.questionId)
+        const content =
+          typeof currentWrong.content === 'string'
+            ? JSON.parse(currentWrong.content)
+            : currentWrong.content
+        const qText = content?.text || content?.question || ''
+        const selectedVal = retrySelections[qKey] ?? ''
+        const isChecked = !!retryChecked[qKey]
+        const letters = ['A', 'B', 'C', 'D', 'E', 'F']
+        const isTextType =
+          currentWrong.type === 'FILL_IN_BLANK' || currentWrong.type === 'SHORT_ANSWER'
+        const isRetryCorrect = isTextType
+          ? selectedVal.trim().toLowerCase() ===
+            (currentWrong.correctOptionText || content?.expected || '').trim().toLowerCase()
+          : selectedVal === String(currentWrong.correctOptionId ?? '')
+
+        return (
+          <div className="bg-[#FFFDF7] border-2 border-[#1D2B4F] p-6 md:p-8 shadow-[6px_6px_0_#E3A73B] space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-dashed border-[#D8CDAE]">
+              <div>
+                <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#C1432E] block">
+                  Chế độ luyện tập lại câu sai
+                </span>
+                <h2 className="text-xl font-bold text-[#1D2B4F]" style={{ fontFamily: "'Fraunces', serif" }}>
+                  Câu sai {retryIndex + 1} / {wrongQuestions.length} (Câu số {currentWrong.index} trong đề)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRetryMode(false)}
+                className="px-3 py-1.5 border border-[#1D2B4F] text-xs font-mono font-bold bg-[#FBF6EC] hover:bg-[#E7DEC9] cursor-pointer"
+              >
+                Đóng ✕
+              </button>
+            </div>
+
+            {content?.passage && (
+              <div className="p-4 bg-[#FBF6EC] border border-[#E7DEC9] text-sm font-serif text-[#1D2B4F] max-h-56 overflow-y-auto whitespace-pre-line">
+                <FormattedText text={content.passage} />
+              </div>
+            )}
+
+            <div className="text-lg font-medium text-[#1D2B4F]" style={{ fontFamily: "'Fraunces', serif" }}>
+              <FormattedText text={qText} />
+            </div>
+
+            {isTextType ? (
+              <input
+                type="text"
+                disabled={isChecked}
+                value={selectedVal}
+                onChange={(e) =>
+                  setRetrySelections((prev) => ({ ...prev, [qKey]: e.target.value }))
+                }
+                placeholder="Nhập lại đáp án của bạn..."
+                className="w-full p-3.5 border-2 border-[#1D2B4F] bg-[#FFFDF7] font-mono text-sm focus:outline-none focus:border-[#C1432E]"
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {currentWrong.options.map((opt, idx) => {
+                  const optId = String(opt.id)
+                  const isSelected = selectedVal === optId
+                  const isCorrectOpt = optId === String(currentWrong.correctOptionId ?? '') || opt.isCorrect
+
+                  let cls = 'bg-[#FFFDF7] border-[#E7DEC9] hover:border-[#1D2B4F]'
+                  if (isChecked) {
+                    if (isCorrectOpt) cls = 'bg-[#DCE9E3] border-[#4C7A6B]'
+                    else if (isSelected) cls = 'bg-[#F3DAD3] border-[#C1432E]'
+                  } else if (isSelected) {
+                    cls = 'bg-[#FBEACB] border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F]'
+                  }
+
+                  return (
+                    <button
+                      key={optId}
+                      type="button"
+                      disabled={isChecked}
+                      onClick={() =>
+                        setRetrySelections((prev) => ({ ...prev, [qKey]: optId }))
+                      }
+                      className={`w-full text-left flex items-center gap-3 p-3.5 border-2 transition-all cursor-pointer ${cls}`}
+                    >
+                      <span className="w-7 h-7 bg-[#1D2B4F] text-white font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                        {letters[idx] || idx + 1}
+                      </span>
+                      <span className="text-sm font-medium text-[#1D2B4F]">
+                        <FormattedText text={opt.text} />
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {isChecked && (
+              <div
+                className={`p-4 border-2 text-sm space-y-1.5 ${
+                  isRetryCorrect
+                    ? 'bg-[#DCE9E3] border-[#4C7A6B] text-[#1D2B4F]'
+                    : 'bg-[#F3DAD3] border-[#C1432E] text-[#1D2B4F]'
+                }`}
+              >
+                <div className="font-mono font-bold text-xs uppercase">
+                  {isRetryCorrect ? '✓ Chính xác! Bạn đã sửa đúng câu này.' : '✕ Vẫn chưa đúng, hãy xem lại giải thích:'}
+                </div>
+                {currentWrong.correctOptionText && !isRetryCorrect && (
+                  <div className="text-xs font-mono">
+                    Đáp án đúng: <b>{currentWrong.correctOptionText}</b>
+                  </div>
+                )}
+                {currentWrong.explanation && (
+                  <p className="text-xs leading-relaxed pt-1">{currentWrong.explanation}</p>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-4 border-t border-dashed border-[#D8CDAE]">
+              <button
+                type="button"
+                disabled={retryIndex === 0}
+                onClick={() => setRetryIndex((i) => Math.max(0, i - 1))}
+                className="px-4 py-2 border-2 border-[#1D2B4F] bg-[#FFFDF7] font-mono text-xs font-bold disabled:opacity-30 cursor-pointer"
+              >
+                ← Câu trước
+              </button>
+
+              {!isChecked ? (
+                <button
+                  type="button"
+                  disabled={!selectedVal}
+                  onClick={() =>
+                    setRetryChecked((prev) => ({ ...prev, [qKey]: true }))
+                  }
+                  className="px-6 py-2 bg-[#1D2B4F] text-white font-mono text-xs font-bold border-2 border-[#1D2B4F] shadow-[2px_2px_0_#C1432E] disabled:opacity-40 cursor-pointer"
+                >
+                  Kiểm tra đáp án
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (retryIndex < wrongQuestions.length - 1) {
+                      setRetryIndex((i) => i + 1)
+                    } else {
+                      setRetryMode(false)
+                    }
+                  }}
+                  className="px-6 py-2 bg-[#4C7A6B] text-white font-mono text-xs font-bold border-2 border-[#1D2B4F] shadow-[2px_2px_0_#1D2B4F] cursor-pointer"
+                >
+                  {retryIndex < wrongQuestions.length - 1 ? 'Câu sai tiếp theo →' : 'Hoàn thành ôn tập'}
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Review Section */}
       <div className="space-y-6">

@@ -254,13 +254,15 @@ export default async function TeacherExamsPage({
                       <Link
                         key={tab.val}
                         href={`/teacher/exams?type=${tab.val}${selectedGrade !== 'ALL' ? `&grade=${selectedGrade}` : ''}`}
-                                ? 'bg-[#C1432E] text-white border-[#1D2B4F]'
-                                : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F] hover:text-[#1D2B4F]'
-                            }`}
-                  >
-                    {tab.label}
-                  </Link>
-                )
+                        className={`px-3 py-1.5 border-2 transition-all ${
+                          active
+                            ? 'bg-[#C1432E] text-white border-[#1D2B4F]'
+                            : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F] hover:text-[#1D2B4F]'
+                        }`}
+                      >
+                        {tab.label}
+                      </Link>
+                    )
               })}
             </div>
           </div>
@@ -338,11 +340,11 @@ export default async function TeacherExamsPage({
                         </div>
 
                         <span
-                          className={`flex items - center gap - 1.5 px - 2.5 py - 0.5 text - [11px] font - mono font - bold border ${
-                      isPublished
-                        ? 'bg-[#DCE9E3] text-[#4C7A6B] border-[#4C7A6B]'
-                        : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9]'
-                    } `}
+                          className={`flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-mono font-bold border ${
+                            isPublished
+                              ? 'bg-[#DCE9E3] text-[#4C7A6B] border-[#4C7A6B]'
+                              : 'bg-[#FBF6EC] text-[#6B7A94] border-[#E7DEC9]'
+                          }`}
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
                           {isPublished ? (

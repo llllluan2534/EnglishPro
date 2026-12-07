@@ -1,14 +1,15 @@
 'use client'
 
-import { useState, useEffect, use, useCallback, useRef } from 'react'
+import { useState, useEffect, use, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, ArrowLeft, Send, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Loader2, ArrowLeft, Send, AlertCircle, Save } from 'lucide-react'
 import { toast } from 'sonner'
 
 import ExamTimer from '@/components/exam/ExamTimer'
 import ExamProgress from '@/components/exam/ExamProgress'
 import ExamQuestion, { QuestionData } from '@/components/exam/ExamQuestion'
+import { useExamStore } from '@/store/examStore'
 
 interface Props {
   params: Promise<{ examId: string }>
@@ -19,19 +20,26 @@ export default function ExamTakingPage({ params }: Props) {
   const resolvedParams = use(params)
   const examId = resolvedParams.examId
 
+  const {
+    drafts,
+    initExamSession,
+    setAnswer,
+    toggleFlag,
+    setCurrentIndex: setStoreCurrentIndex,
+    clearExamDraft,
+  } = useExamStore()
+
+  const draft = drafts[examId]
+  const answers = draft?.answers ?? {}
+  const currentIndex = draft?.currentIndex ?? 0
+  const flaggedIds = new Set<string>(draft?.flaggedIds ?? [])
+  const startedAt = draft?.startedAt ?? null
+
   const [exam, setExam] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [answers, setAnswers] = useState<Record<string, any>>({})
-  const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set())
-  const startTimeRef = useRef<number>(Date.now())
-
   const [showSubmitModal, setShowSubmitModal] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-
-  // Flattened questions list with section info
   const [flatQuestions, setFlatQuestions] = useState<QuestionData[]>([])
 
   useEffect(() => {
@@ -46,7 +54,6 @@ export default function ExamTakingPage({ params }: Props) {
 
         setExam(data.exam)
 
-        // Flatten questions across all sections
         const flattened: QuestionData[] = []
         data.exam.sections.forEach((sec: any) => {
           sec.questions.forEach((q: any) => {
@@ -59,7 +66,9 @@ export default function ExamTakingPage({ params }: Props) {
         })
 
         setFlatQuestions(flattened)
-        startTimeRef.current = Date.now()
+
+        // Khởi tạo hoặc khôi phục bản nháp từ localStorage (refresh không mất bài!)
+        initExamSession(examId)
       } catch (err) {
         console.error(err)
         setError('Lỗi kết nối khi tải đề thi.')
@@ -69,61 +78,60 @@ export default function ExamTakingPage({ params }: Props) {
     }
 
     fetchExam()
-  }, [examId])
+  }, [examId, initExamSession])
 
   const handleSelectAnswer = (questionId: string, answer: any) => {
-    setAnswers((prev) => ({
-      ...prev,
-      [questionId]: answer,
-    }))
+    setAnswer(examId, questionId, answer)
   }
 
   const handleToggleFlag = (questionId: string) => {
-    setFlaggedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(questionId)) {
-        next.delete(questionId)
-      } else {
-        next.add(questionId)
-      }
-      return next
-    })
+    toggleFlag(examId, questionId)
   }
 
-  const handleSubmit = useCallback(async (isAutoSubmit = false) => {
-    if (isSubmitting) return
-    setIsSubmitting(true)
+  const handleSetIndex = (idx: number) => {
+    setStoreCurrentIndex(examId, idx)
+  }
 
-    const actualTimeSpent = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000))
+  const handleSubmit = useCallback(
+    async (isAutoSubmit = false) => {
+      if (isSubmitting) return
+      setIsSubmitting(true)
 
-    try {
-      const res = await fetch(`/api/exams/${examId}/submit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          answers,
-          timeSpent: actualTimeSpent,
-          isAutoSubmit,
-        }),
-      })
+      const actualTimeSpent = startedAt
+        ? Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+        : 1
 
-      const data = await res.json()
+      try {
+        const res = await fetch(`/api/exams/${examId}/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            answers,
+            timeSpent: actualTimeSpent,
+            isAutoSubmit,
+          }),
+        })
 
-      if (res.ok && data.attemptId) {
-        toast.success('Nộp bài thành công!')
-        router.push(`/exam/${examId}/result?attemptId=${data.attemptId}`)
-      } else {
-        toast.error(data.error || 'Nộp bài thất bại.')
+        const data = await res.json()
+
+        if (res.ok && data.attemptId) {
+          clearExamDraft(examId)
+          toast.success('Nộp bài thành công!')
+          router.push(`/exam/${examId}/result?attemptId=${data.attemptId}`)
+        } else {
+          toast.error(data.error || 'Nộp bài thất bại.')
+          setIsSubmitting(false)
+          setShowSubmitModal(false)
+        }
+      } catch (err) {
+        console.error(err)
+        toast.error('Có lỗi xảy ra khi nộp bài.')
         setIsSubmitting(false)
         setShowSubmitModal(false)
       }
-    } catch (err) {
-      console.error(err)
-      toast.error('Có lỗi xảy ra khi nộp bài.')
-      setIsSubmitting(false)
-      setShowSubmitModal(false)
-    }
-  }, [examId, answers, isSubmitting, router])
+    },
+    [examId, answers, startedAt, isSubmitting, clearExamDraft, router]
+  )
 
   const handleTimeUp = useCallback(() => {
     toast.warning('Đã hết thời gian làm bài! Đang tự động nộp bài...')
@@ -159,8 +167,14 @@ export default function ExamTakingPage({ params }: Props) {
     )
   }
 
-  const currentQuestion = flatQuestions[currentIndex]
-  const answeredCount = Object.keys(answers).filter((k) => answers[k] !== undefined && answers[k] !== null).length
+  const safeIndex = Math.min(currentIndex, flatQuestions.length - 1)
+  const currentQuestion = flatQuestions[safeIndex]
+  const answeredCount = Object.keys(answers).filter((k) => {
+    const val = answers[k]
+    if (val === undefined || val === null || val === '') return false
+    if (Array.isArray(val) && val.length === 0) return false
+    return true
+  }).length
   const unansweredCount = flatQuestions.length - answeredCount
 
   return (
@@ -177,9 +191,14 @@ export default function ExamTakingPage({ params }: Props) {
               <ArrowLeft size={16} />
             </Link>
             <div className="overflow-hidden">
-              <span className="text-[10px] font-mono font-bold tracking-widest text-[#C1432E] uppercase block">
-                Phòng thi trực tuyến
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono font-bold tracking-widest text-[#C1432E] uppercase">
+                  Phòng thi trực tuyến
+                </span>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-[#4C7A6B] bg-[#DCE9E3] px-1.5 py-0.5 border border-[#4C7A6B]">
+                  <Save size={10} /> Tự động lưu nháp
+                </span>
+              </div>
               <h1
                 className="text-base md:text-lg font-bold text-[#1D2B4F] truncate max-w-sm md:max-w-md"
                 style={{ fontFamily: "'Fraunces', serif" }}
@@ -192,6 +211,7 @@ export default function ExamTakingPage({ params }: Props) {
           <div className="flex items-center gap-3 md:gap-5">
             <ExamTimer
               durationMinutes={exam.duration}
+              startedAt={startedAt}
               onTimeUp={handleTimeUp}
               isPaused={isSubmitting}
             />
@@ -220,8 +240,8 @@ export default function ExamTakingPage({ params }: Props) {
               isFlagged={flaggedIds.has(currentQuestion.questionId)}
               onSelectAnswer={handleSelectAnswer}
               onToggleFlag={handleToggleFlag}
-              onPrev={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
-              onNext={() => setCurrentIndex((prev) => Math.min(flatQuestions.length - 1, prev + 1))}
+              onPrev={() => handleSetIndex(Math.max(0, safeIndex - 1))}
+              onNext={() => handleSetIndex(Math.min(flatQuestions.length - 1, safeIndex + 1))}
             />
           </div>
 
@@ -233,10 +253,10 @@ export default function ExamTakingPage({ params }: Props) {
                 questionId: q.questionId,
                 globalIndex: q.globalIndex,
               }))}
-              currentIndex={currentIndex}
+              currentIndex={safeIndex}
               answers={answers}
               flaggedIds={flaggedIds}
-              onSelectQuestion={(idx) => setCurrentIndex(idx)}
+              onSelectQuestion={(idx) => handleSetIndex(idx)}
             />
           </div>
         </div>
@@ -278,7 +298,7 @@ export default function ExamTakingPage({ params }: Props) {
               <button
                 disabled={isSubmitting}
                 onClick={() => setShowSubmitModal(false)}
-                className="px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#FFFDF7] text-[#1D2B4F] font-mono text-xs font-bold hover:bg-[#E7DEC9] transition-colors"
+                className="px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#FFFDF7] text-[#1D2B4F] font-mono text-xs font-bold hover:bg-[#E7DEC9] transition-colors cursor-pointer"
               >
                 Tiếp tục làm bài
               </button>
@@ -286,7 +306,7 @@ export default function ExamTakingPage({ params }: Props) {
               <button
                 disabled={isSubmitting}
                 onClick={() => handleSubmit(false)}
-                className="flex items-center gap-2 px-6 py-2.5 bg-[#C1432E] text-white font-mono text-xs font-bold border-2 border-[#1D2B4F] hover:bg-[#A53826] transition-all disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-2.5 bg-[#C1432E] text-white font-mono text-xs font-bold border-2 border-[#1D2B4F] hover:bg-[#A53826] transition-all disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>

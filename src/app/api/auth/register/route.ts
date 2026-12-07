@@ -1,24 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { hash } from 'bcryptjs'
-import { z } from 'zod'
-
-const registerSchema = z.object({
-  name: z.string().min(2, 'Tên phải có ít nhất 2 ký tự'),
-  email: z.string().email('Email không hợp lệ'),
-  password: z.string().min(6, 'Mật khẩu phải có ít nhất 6 ký tự'),
-  role: z.enum(['STUDENT', 'TEACHER']).default('STUDENT'),
-  dateOfBirth: z.string().optional(),
-  grade: z.coerce.number().int().min(10).max(12).optional().nullable(),
-}).refine((data) => {
-  if (data.role === 'STUDENT' && !data.grade) {
-    return false
-  }
-  return true
-}, {
-  message: 'Vui lòng chọn khối lớp học (10, 11 hoặc 12)',
-  path: ['grade'],
-})
+import { registerSchema } from '@/lib/validations/auth.schema'
 
 export async function POST(req: NextRequest) {
   try {

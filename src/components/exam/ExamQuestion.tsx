@@ -1,7 +1,9 @@
 'use client'
 
-import { Flag, ArrowLeft, ArrowRight } from 'lucide-react'
+import { Flag, ArrowLeft, ArrowRight, CheckSquare, Square } from 'lucide-react'
 import FormattedText from '@/components/common/FormattedText'
+import MatchingPairs from '@/components/learn/MatchingPairs'
+import OrderingQuestion from '@/components/exam/OrderingQuestion'
 
 export interface QuestionData {
   id: string
@@ -13,7 +15,7 @@ export interface QuestionData {
   type: string
   difficulty: string
   content: any
-  options: { id: string; text: string; order: number }[]
+  options: { id: string; text: string; order: number; matchKey?: string | null }[]
   sectionTitle?: string
   sectionInstruction?: string
 }
@@ -56,9 +58,21 @@ export default function ExamQuestion({
 }: ExamQuestionProps) {
   const content = typeof question.content === 'string' ? JSON.parse(question.content) : question.content
   const passage = content?.passage || null
-  const questionText = content?.text || ''
+  const questionText = content?.text || content?.question || ''
 
   const letters = ['A', 'B', 'C', 'D', 'E', 'F']
+
+  const toggleMultiSelect = (optionId: string) => {
+    const current: string[] = Array.isArray(selectedAnswer) ? selectedAnswer : []
+    if (current.includes(optionId)) {
+      onSelectAnswer(
+        question.questionId,
+        current.filter((id) => id !== optionId)
+      )
+    } else {
+      onSelectAnswer(question.questionId, [...current, optionId])
+    }
+  }
 
   return (
     <div className="bg-[#FFFDF7] border-2 border-[#1D2B4F] p-6 md:p-8 shadow-[6px_6px_0_#E7DEC9] relative">
@@ -102,6 +116,7 @@ export default function ExamQuestion({
             {question.points} điểm
           </span>
           <button
+            type="button"
             onClick={() => onToggleFlag(question.questionId)}
             className={`flex items-center gap-1.5 px-3 py-1.5 border text-xs font-mono font-bold transition-all cursor-pointer ${
               isFlagged
@@ -130,7 +145,7 @@ export default function ExamQuestion({
         </div>
       )}
 
-      {/* Dạng 2: Sentence ordering block if exists */}
+      {/* Sentence ordering reference block if exists */}
       {content?.sentences && Array.isArray(content.sentences) && (
         <div className="mb-6 p-4 md:p-5 bg-[#FBF6EC] border border-[#E7DEC9] space-y-2">
           {content.sentences.map((s: { label: string; text: string }, sIdx: number) => (
@@ -145,19 +160,71 @@ export default function ExamQuestion({
       )}
 
       {/* Question Text */}
-      <div className="mb-6">
-        <h3
-          className="text-lg md:text-xl font-medium text-[#1D2B4F] leading-snug whitespace-pre-line"
-          style={{ fontFamily: "'Fraunces', serif" }}
-        >
-          <FormattedText text={questionText} />
-        </h3>
-      </div>
+      {questionText && (
+        <div className="mb-6">
+          <h3
+            className="text-lg md:text-xl font-medium text-[#1D2B4F] leading-snug whitespace-pre-line"
+            style={{ fontFamily: "'Fraunces', serif" }}
+          >
+            <FormattedText text={questionText} />
+          </h3>
+        </div>
+      )}
 
-      {/* Câu hỏi tự luận ngắn / Điền từ (SHORT_ANSWER / FILL_IN_BLANK) */}
-      {question.type === 'SHORT_ANSWER' || question.type === 'FILL_IN_BLANK' ? (
+      {/* Render input UI by QuestionType */}
+      {question.type === 'MATCHING' ? (
+        <MatchingPairs
+          leftItems={content?.leftItems || question.options.map((o) => o.text)}
+          rightItems={content?.rightItems || []}
+          value={Array.isArray(selectedAnswer) ? selectedAnswer : []}
+          onChange={(pairs) => onSelectAnswer(question.questionId, pairs)}
+        />
+      ) : question.type === 'ORDERING' ? (
+        <OrderingQuestion
+          items={content?.items || question.options.map((o) => o.text)}
+          instruction={content?.instruction}
+          value={Array.isArray(selectedAnswer) ? selectedAnswer : []}
+          onChange={(order) => onSelectAnswer(question.questionId, order)}
+        />
+      ) : question.type === 'MULTIPLE_SELECT' ? (
         <div className="space-y-3 mb-8">
-          <label className="block text-xs font-mono font-bold uppercase text-[#1D2B4F] flex items-center gap-2">
+          <p className="text-xs font-mono text-[#6B7A94] mb-2">
+            (Chọn tất cả các đáp án đúng)
+          </p>
+          {question.options.map((opt, idx) => {
+            const selectedIds: string[] = Array.isArray(selectedAnswer) ? selectedAnswer : []
+            const isSelected = selectedIds.includes(opt.id)
+
+            return (
+              <div
+                key={opt.id}
+                onClick={() => toggleMultiSelect(opt.id)}
+                className={`flex items-center gap-4 p-4 border-2 transition-all cursor-pointer select-none ${
+                  isSelected
+                    ? 'bg-[#F3DAD3]/60 border-[#C1432E] shadow-[3px_3px_0_#C1432E]'
+                    : 'bg-[#FFFDF7] border-[#E7DEC9] hover:border-[#1D2B4F] hover:bg-[#FDFBF7]'
+                }`}
+              >
+                <div className="shrink-0 text-[#1D2B4F]">
+                  {isSelected ? (
+                    <CheckSquare size={20} className="text-[#C1432E]" />
+                  ) : (
+                    <Square size={20} className="text-[#6B7A94]" />
+                  )}
+                </div>
+                <span className="font-mono font-bold text-xs text-[#6B7A94]">
+                  {letters[idx] || idx + 1}.
+                </span>
+                <span className="text-[15px] text-[#1D2B4F] font-medium leading-relaxed">
+                  <FormattedText text={opt.text} />
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      ) : question.type === 'SHORT_ANSWER' || question.type === 'FILL_IN_BLANK' ? (
+        <div className="space-y-3 mb-8">
+          <label className="text-xs font-mono font-bold uppercase text-[#1D2B4F] flex items-center gap-2">
             <span>Câu trả lời của bạn:</span>
             <span className="text-[11px] font-normal text-[#6B7A94] lowercase">(nhập trực tiếp vào ô bên dưới)</span>
           </label>
@@ -177,7 +244,7 @@ export default function ExamQuestion({
           )}
         </div>
       ) : (
-        /* Multiple Choice Options */
+        /* Multiple Choice / Reading Comprehension Options */
         <div className="space-y-3 mb-8">
           {question.options.map((opt, idx) => {
             const letter = letters[idx] || String(idx + 1)
@@ -215,9 +282,10 @@ export default function ExamQuestion({
       {/* Nav buttons */}
       <div className="flex items-center justify-between pt-6 border-t-2 border-dashed border-[#E7DEC9]">
         <button
+          type="button"
           onClick={onPrev}
           disabled={question.globalIndex === 1}
-          className="flex items-center gap-2 px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#FFFDF7] text-[#1D2B4F] font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#E7DEC9] transition-colors shadow-[2px_2px_0_#1D2B4F] active:shadow-none"
+          className="flex items-center gap-2 px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#FFFDF7] text-[#1D2B4F] font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#E7DEC9] transition-colors shadow-[2px_2px_0_#1D2B4F] active:shadow-none cursor-pointer"
         >
           <ArrowLeft size={16} />
           <span>Câu trước</span>
@@ -228,9 +296,10 @@ export default function ExamQuestion({
         </span>
 
         <button
+          type="button"
           onClick={onNext}
           disabled={question.globalIndex === totalQuestions}
-          className="flex items-center gap-2 px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#1D2B4F] text-[#FFFDF7] font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#2A3C6D] transition-colors shadow-[2px_2px_0_#C1432E] active:shadow-none"
+          className="flex items-center gap-2 px-5 py-2.5 border-2 border-[#1D2B4F] bg-[#1D2B4F] text-[#FFFDF7] font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#2A3C6D] transition-colors shadow-[2px_2px_0_#C1432E] active:shadow-none cursor-pointer"
         >
           <span>Câu tiếp</span>
           <ArrowRight size={16} />

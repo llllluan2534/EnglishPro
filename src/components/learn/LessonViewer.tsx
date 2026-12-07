@@ -1,13 +1,16 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useEffect, useCallback } from 'react'
 import { LessonContent, Vocabulary } from '@prisma/client'
 import MultipleChoice from './MultipleChoice'
 import FlashcardSetBlock from './FlashcardSetBlock'
-import { cn } from '@/lib/utils'
-import { ChevronRight, ChevronLeft, CheckCircle2, BookOpen, Volume2, Headphones } from 'lucide-react'
+import AudioPlayer from '@/components/media/AudioPlayer'
+import VideoPlayer from '@/components/media/VideoPlayer'
+import { useLearnStore } from '@/store/learnStore'
+import { ChevronRight, ChevronLeft, CheckCircle2, BookOpen, Volume2 } from 'lucide-react'
 
 interface LessonViewerProps {
+  lessonId?: string
   contents: LessonContent[]
   vocabularies?: Vocabulary[]
   onComplete: (score?: number) => void
@@ -17,6 +20,7 @@ interface LessonViewerProps {
 }
 
 export default function LessonViewer({
+  lessonId,
   contents,
   vocabularies,
   onComplete,
@@ -24,8 +28,22 @@ export default function LessonViewer({
   nextLessonId,
   topicId,
 }: LessonViewerProps) {
-  const [currentPage, setCurrentPage] = useState(0)
-  const [answers, setAnswers] = useState<Record<string, boolean>>({})
+  const {
+    currentPage,
+    setCurrentPage,
+    answers,
+    recordAnswer,
+    startLesson,
+    getCalculatedScore,
+  } = useLearnStore()
+
+  useEffect(() => {
+    if (topicId && lessonId) {
+      startLesson(topicId, lessonId)
+    } else {
+      setCurrentPage(0)
+    }
+  }, [topicId, lessonId, startLesson, setCurrentPage])
 
   // 1. Phân loại blocks: Gộp phần Audio, Text (bài đọc), Video, Ảnh và Từ vựng vào chung 1 trang học liệu
   const audioBlocks = contents.filter((b) => b.type === 'audio')
@@ -39,9 +57,6 @@ export default function LessonViewer({
     mediaBlocks.length > 0 ||
     (vocabularies && vocabularies.length > 0)
 
-  // Danh sách các trang:
-  // - Trang 0 (Study Page): Toàn bộ Audio bài nghe + Văn bản bài đọc / bảng biểu + Video + Từ vựng nằm CHUNG 1 TRANG
-  // - Các trang sau (nếu có): Từng câu hỏi trắc nghiệm kiểm tra
   type PageItem = { type: 'study' } | { type: 'quiz'; block: LessonContent; quizIndex: number }
   const pages: PageItem[] = []
 
@@ -53,11 +68,26 @@ export default function LessonViewer({
   })
 
   const totalPages = Math.max(1, pages.length)
-  const isLastPage = currentPage >= totalPages - 1
-  const currentPageItem = pages[currentPage] || pages[0]
+  const safeCurrentPage = Math.min(currentPage, totalPages - 1)
+  const isLastPage = safeCurrentPage >= totalPages - 1
+  const currentPageItem = pages[safeCurrentPage] || pages[0]
 
-  const playAudio = useCallback((word: string) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const playAudio = useCallback((word: string, audioUrl?: string | null) => {
+    if (typeof window === 'undefined') return
+    if (audioUrl) {
+      const audio = new Audio(audioUrl)
+      audio.play().catch(() => {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel()
+          const utterance = new SpeechSynthesisUtterance(word)
+          utterance.lang = 'en-US'
+          utterance.rate = 0.9
+          window.speechSynthesis.speak(utterance)
+        }
+      })
+      return
+    }
+    if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel()
       const utterance = new SpeechSynthesisUtterance(word)
       utterance.lang = 'en-US'
@@ -67,22 +97,16 @@ export default function LessonViewer({
   }, [])
 
   const handleNext = () => {
-    if (currentPage < totalPages - 1) {
+    if (safeCurrentPage < totalPages - 1) {
       setCurrentPage((c) => c + 1)
       window.scrollTo(0, 0)
     } else {
-      let score = undefined
-      const answeredKeys = Object.keys(answers)
-      if (answeredKeys.length > 0) {
-        const correctAnswers = Object.values(answers).filter(Boolean).length
-        score = (correctAnswers / answeredKeys.length) * 100
-      }
-      onComplete(score)
+      onComplete(getCalculatedScore())
     }
   }
 
   const handlePrev = () => {
-    if (currentPage > 0) {
+    if (safeCurrentPage > 0) {
       setCurrentPage((c) => c - 1)
       window.scrollTo(0, 0)
     } else if (prevLessonId && topicId) {
@@ -90,14 +114,7 @@ export default function LessonViewer({
     }
   }
 
-  const handleNextLesson = () => {
-    if (nextLessonId && topicId) {
-      window.location.href = `/learn/${topicId}/${nextLessonId}`
-    }
-  }
-
-  const canGoPrev = currentPage > 0 || !!prevLessonId
-  const canGoNext = !isLastPage || !!nextLessonId
+  const canGoPrev = safeCurrentPage > 0 || !!prevLessonId
 
   const renderSingleBlock = (block: LessonContent) => {
     const data = block.content as any
@@ -116,65 +133,40 @@ export default function LessonViewer({
         const hasMultiple = audioBlocks.length > 1
         const audioTitle = data.title || (hasMultiple ? `Bài nghe ${audioIdx + 1}` : 'Bài nghe (Audio)')
         const audioDesc = data.description || 'Bấm phát để vừa nghe vừa theo dõi bài đọc bên dưới'
+        const badgeLabel = hasMultiple ? `Audio ${String(audioIdx + 1).padStart(2, '0')}` : undefined
 
         return (
-          <div
+          <AudioPlayer
             key={block.id}
-            className="bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F] p-5 mb-6 animate-in fade-in"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b-2 border-dashed border-[#E7DEC9]">
-              <div className="flex items-center gap-2">
-                {hasMultiple && (
-                  <span className="px-2 py-0.5 bg-[#1D2B4F] text-[#FBF6EC] font-mono text-[10px] font-bold uppercase tracking-wider">
-                    Audio {String(audioIdx + 1).padStart(2, '0')}
-                  </span>
-                )}
-                <h3 className="font-mono font-bold text-[#1D2B4F] text-sm flex items-center gap-2">
-                  <Headphones size={18} className="text-[#C1432E]" />
-                  <span>{audioTitle}</span>
-                </h3>
-              </div>
-              {audioDesc && (
-                <span className="text-[11px] font-mono text-[#6B7A94]">
-                  {audioDesc}
-                </span>
-              )}
-            </div>
-            <audio controls className="w-full">
-              <source src={data.url} type="audio/mpeg" />
-              Trình duyệt của bạn không hỗ trợ thẻ audio.
-            </audio>
-            {data.transcript && (
-              <div className="mt-3 pt-3 border-t border-dashed border-[#E7DEC9] text-sm text-[#6B7A94] italic font-serif">
-                <strong>Transcript: </strong> {data.transcript}
-              </div>
-            )}
-          </div>
+            src={data.url}
+            title={audioTitle}
+            description={audioDesc}
+            transcript={data.transcript}
+            badgeLabel={badgeLabel}
+          />
         )
       }
       case 'image':
         return (
-          <div key={block.id} className="space-y-3 mb-8">
+          <div key={block.id} className="bg-[#FFFDF7] border-2 border-[#1D2B4F] shadow-[4px_4px_0_#1D2B4F] p-4 mb-8 space-y-3">
             <img
               src={data.url}
               alt={data.caption || 'Lesson image'}
-              className="rounded-[2rem] border-4 border-white shadow-xl w-full object-cover"
+              className="border-2 border-[#1D2B4F] w-full object-cover"
             />
             {data.caption && (
-              <p className="text-center text-sm font-medium text-gray-400 italic">{data.caption}</p>
+              <p className="text-center text-xs font-mono text-[#6B7A94] italic">{data.caption}</p>
             )}
           </div>
         )
       case 'video':
         return (
-          <div key={block.id} className="aspect-video rounded-[2.5rem] overflow-hidden border-8 border-white shadow-2xl bg-black mb-8">
-            <iframe
-              src={data.url}
-              className="w-full h-full"
-              allowFullScreen
-              title="Lesson Video"
-            />
-          </div>
+          <VideoPlayer
+            key={block.id}
+            url={data.url}
+            youtubeId={data.youtubeId}
+            title={data.title}
+          />
         )
       case 'multiple_choice':
         return (
@@ -184,7 +176,7 @@ export default function LessonViewer({
             options={data.options}
             explanation={data.explanation}
             onAnswer={(isCorrect) => {
-              setAnswers((prev) => ({ ...prev, [block.id]: isCorrect }))
+              recordAnswer(block.id, isCorrect)
             }}
           />
         )
@@ -199,7 +191,7 @@ export default function LessonViewer({
     }
   }
 
-  const progress = ((currentPage + 1) / totalPages) * 100
+  const progress = ((safeCurrentPage + 1) / totalPages) * 100
 
   return (
     <div className="max-w-4xl mx-auto space-y-10 pb-12">
@@ -209,10 +201,12 @@ export default function LessonViewer({
           <div className="bg-[#FFFDF7] p-4 border-2 border-[#1D2B4F] shadow-[3px_3px_0_#1D2B4F]">
             <div className="flex justify-between text-[11px] font-bold uppercase tracking-[0.15em] text-[#C1432E] mb-3 font-mono">
               <span>
-                {currentPageItem.type === 'study' ? 'Phần 1: Bài giảng & Học liệu' : `Câu hỏi trắc nghiệm ${currentPageItem.quizIndex + 1}/${quizBlocks.length}`}
+                {currentPageItem.type === 'study'
+                  ? 'Phần 1: Bài giảng & Học liệu'
+                  : `Câu hỏi trắc nghiệm ${currentPageItem.quizIndex + 1}/${quizBlocks.length}`}
               </span>
               <span>
-                Trang {currentPage + 1}/{totalPages} ({Math.round(progress)}%)
+                Trang {safeCurrentPage + 1}/{totalPages} ({Math.round(progress)}%)
               </span>
             </div>
             <div className="h-2 w-full bg-[#FBF6EC] border border-[#1D2B4F] overflow-hidden">
@@ -228,7 +222,6 @@ export default function LessonViewer({
       {/* Main Content Area */}
       <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8">
         {currentPageItem.type === 'study' ? (
-          // TRANG HỌC LIỆU CHUNG: Audio ở đầu, Bài đọc text ngay bên dưới, Video/Ảnh và Từ vựng trên CÙNG 1 TRANG
           <div className="space-y-6">
             {/* 1. Khung nghe Audio ở đầu trang */}
             {audioBlocks.map((block) => renderSingleBlock(block))}
@@ -293,7 +286,7 @@ export default function LessonViewer({
                         {/* Nút nghe phát âm */}
                         <button
                           type="button"
-                          onClick={() => playAudio(vocab.word)}
+                          onClick={() => playAudio(vocab.word, vocab.audioUrl)}
                           className="p-1.5 rounded-full bg-[#FBF6EC] border border-[#1D2B4F] text-[#1D2B4F] hover:bg-[#C1432E] hover:text-white transition-all shadow-[1px_1px_0_#1D2B4F] cursor-pointer shrink-0"
                           title="Nghe phát âm chuẩn (US)"
                           aria-label={`Phát âm từ ${vocab.word}`}
@@ -325,7 +318,6 @@ export default function LessonViewer({
             )}
           </div>
         ) : (
-          // TRANG CÂU HỎI TRẮC NGHIỆM
           renderSingleBlock(currentPageItem.block)
         )}
       </div>
@@ -339,7 +331,7 @@ export default function LessonViewer({
             className="h-[52px] md:h-[60px] px-6 md:px-8 flex items-center justify-center gap-2 border-2 border-[#1D2B4F] text-[#1D2B4F] bg-[#FFFDF7] hover:bg-[#FBF6EC] disabled:opacity-40 disabled:pointer-events-none transition-all shadow-[2px_2px_0_#1D2B4F] font-bold uppercase text-xs md:text-sm tracking-widest font-mono"
           >
             <ChevronLeft size={16} />
-            {currentPage > 0 ? 'Quay lại học liệu' : 'Bài trước'}
+            {safeCurrentPage > 0 ? 'Quay lại học liệu' : 'Bài trước'}
           </button>
 
           {!isLastPage && (
@@ -356,15 +348,7 @@ export default function LessonViewer({
         <div className="flex items-center gap-4">
           {isLastPage && (
             <button
-              onClick={() => {
-                let score = undefined
-                const answeredKeys = Object.keys(answers)
-                if (answeredKeys.length > 0) {
-                  const correctAnswers = Object.values(answers).filter(Boolean).length
-                  score = (correctAnswers / answeredKeys.length) * 100
-                }
-                onComplete(score)
-              }}
+              onClick={() => onComplete(getCalculatedScore())}
               className="h-[52px] md:h-[60px] px-6 md:px-8 flex items-center justify-center gap-3 font-bold uppercase text-xs md:text-sm tracking-widest font-mono transition-all border-2 border-[#1D2B4F] bg-[#C1432E] text-white hover:bg-[#A53826] shadow-[3px_3px_0_#1D2B4F]"
             >
               <CheckCircle2 size={16} />

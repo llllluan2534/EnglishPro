@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Lesson, LessonContent, Topic, Vocabulary } from '@prisma/client'
 import LessonViewer from '@/components/learn/LessonViewer'
+import { useLearnStore } from '@/store/learnStore'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Trophy, ArrowRight, Home, CheckCircle2, Play } from 'lucide-react'
@@ -19,13 +20,14 @@ export default function LessonClient({ topic, currentLesson, userId }: LessonCli
   const [isFinished, setIsFinished] = useState(false)
   const [startTime] = useState(Date.now())
   const router = useRouter()
+  const { markLessonCompleted, resetLessonSession, getElapsedSeconds } = useLearnStore()
 
   const currentIndex = topic.lessons.findIndex(l => l.id === currentLesson.id)
   const prevLesson = currentIndex > 0 ? topic.lessons[currentIndex - 1] : null
   const nextLesson = currentIndex < topic.lessons.length - 1 ? topic.lessons[currentIndex + 1] : null
 
   const handleComplete = async (score?: number) => {
-    const timeSpent = Math.floor((Date.now() - startTime) / 1000)
+    const timeSpent = getElapsedSeconds() || Math.floor((Date.now() - startTime) / 1000)
 
     try {
       const res = await fetch('/api/progress', {
@@ -40,6 +42,8 @@ export default function LessonClient({ topic, currentLesson, userId }: LessonCli
       })
 
       if (res.ok) {
+        markLessonCompleted(currentLesson.id)
+        resetLessonSession()
         setIsFinished(true)
         confetti({
           particleCount: 150,
@@ -193,6 +197,7 @@ export default function LessonClient({ topic, currentLesson, userId }: LessonCli
 
           <div className="main-content relative z-10">
             <LessonViewer
+              lessonId={currentLesson.id}
               contents={currentLesson.contents}
               vocabularies={currentLesson.vocabularies}
               onComplete={handleComplete}
