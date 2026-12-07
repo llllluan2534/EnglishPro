@@ -1,8 +1,10 @@
 import PracticeSession from '@/components/practice/PracticeSession'
-
+import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import { Skill } from '@prisma/client'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 
 interface Props {
@@ -11,10 +13,25 @@ interface Props {
 }
 
 export default async function PracticeSkillPage({ params, searchParams }: Props) {
-  const resolvedParams = await params
-  const resolvedSearchParams = await searchParams
+  const [session, resolvedParams, resolvedSearchParams] = await Promise.all([
+    auth(),
+    params,
+    searchParams,
+  ])
+  const fixedGrade = await getStudentFixedGrade(session?.user)
   const skill = resolvedParams.skill.toUpperCase()
   const topicId = resolvedSearchParams.topicId
+
+  // Nếu học sinh truyền trực tiếp topicId không thuộc khối lớp của mình -> chặn truy cập
+  if (topicId && topicId !== 'all' && fixedGrade !== null) {
+    const selectedTopic = await prisma.topic.findUnique({
+      where: { id: topicId, status: 'PUBLISHED' },
+      select: { grade: true },
+    })
+    if (!selectedTopic || selectedTopic.grade !== fixedGrade) {
+      notFound()
+    }
+  }
 
   const skillNames: Record<string, string> = {
     LISTENING: 'Nghe',
@@ -31,6 +48,7 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
     topics = await prisma.topic.findMany({
       where: {
         status: 'PUBLISHED',
+        ...(fixedGrade !== null ? { grade: fixedGrade } : {}),
         questions: {
           some: {
             skill: skill as Skill,
@@ -38,6 +56,7 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
           }
         }
       },
+      orderBy: [{ grade: 'asc' }, { order: 'asc' }],
       include: {
         _count: {
           select: {
@@ -170,7 +189,7 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
       <div className="studio-practice">
         <div className="page">
           <div className="margin-rule"></div>
-          
+
           <div className="mb-4">
             <Link
               href="/practice"
@@ -183,7 +202,9 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
 
           <div className="hero">
             <div>
-              <div className="eyebrow">Phiên luyện tập</div>
+              <div className="eyebrow">
+                Phiên luyện tập{fixedGrade !== null ? ` · Khối lớp ${fixedGrade}` : ''}
+              </div>
               <h1>Kỹ năng {skillName}</h1>
             </div>
             <div>
@@ -193,7 +214,7 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
               </Link>
             </div>
           </div>
-          
+
           {!topicId ? (
             <div className="mt-8">
               <h2 className="text-2xl font-bold text-[#1D2B4F] mb-6 font-fraunces">Chọn chủ đề luyện tập</h2>
@@ -216,13 +237,13 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {topics.map(topic => (
-                    <Link 
-                      href={`/practice/${skill.toLowerCase()}?topicId=${topic.id}`} 
+                    <Link
+                      href={`/practice/${skill.toLowerCase()}?topicId=${topic.id}`}
                       key={topic.id}
                       className="topic-card"
                     >
                       <div className="inline-block bg-[#E5EAF1] text-[#2D4B66] font-mono text-xs font-bold px-2 py-1 mb-4 rounded-sm uppercase tracking-wider self-start">
-                        LỚP 10
+                        LỚP {topic.grade}
                       </div>
                       <h3 className="text-[26px] font-fraunces font-bold text-[#1D2B4F] mb-3 leading-snug">
                         {topic.title}
@@ -230,7 +251,7 @@ export default async function PracticeSkillPage({ params, searchParams }: Props)
                       <p className="text-[15px] text-[#6B7A94] mb-8 line-clamp-2">
                         {topic.description || 'Chủ đề luyện tập tổng hợp giúp bạn củng cố kiến thức và nâng cao kỹ năng.'}
                       </p>
-                      
+
                       <div className="mt-auto border-t border-dashed border-[#D3CAB6] pt-5 flex justify-between items-center">
                         <span className="font-mono text-[13px] text-[#6B7A94] tracking-wide">
                           {topic._count.questions} bài tập

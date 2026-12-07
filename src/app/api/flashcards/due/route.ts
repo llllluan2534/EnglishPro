@@ -1,4 +1,5 @@
 import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 
@@ -11,15 +12,35 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const topicId = searchParams.get('topicId')
   const limit = parseInt(searchParams.get('limit') ?? '20')
+  const fixedGrade = await getStudentFixedGrade(session.user)
 
-  // 1. Lấy các thẻ đã có lịch ôn tập và đã đến hạn
+  // Nếu học sinh truyền topicId không thuộc khối lớp của mình -> trả về rỗng
+  if (topicId && fixedGrade !== null) {
+    const targetTopic = await prisma.topic.findUnique({
+      where: { id: topicId, status: 'PUBLISHED' },
+      select: { grade: true },
+    })
+    if (!targetTopic || targetTopic.grade !== fixedGrade) {
+      return NextResponse.json({ cards: [], total: 0 })
+    }
+  }
+
+  const lessonTopicWhere = {
+    status: 'PUBLISHED' as const,
+    ...(topicId ? { topicId } : {}),
+    ...(fixedGrade !== null
+      ? { topic: { status: 'PUBLISHED' as const, grade: fixedGrade } }
+      : {}),
+  }
+
+  // 1. Lấy các thẻ đã có lịch ôn tập và đã đến hạn (khóa theo lớp của học sinh)
   const dueCards = await prisma.flashcardReview.findMany({
     where: {
       userId: session.user.id,
       nextReviewAt: { lte: new Date() },
-      ...(topicId && {
-        vocabulary: { lesson: { topicId } },
-      }),
+      vocabulary: {
+        lesson: lessonTopicWhere,
+      },
     },
     include: {
       vocabulary: {
@@ -50,14 +71,11 @@ export async function GET(req: Request) {
     })
     const reviewedVocabIds = reviewedVocabs.map((r) => r.vocabularyId)
 
-    // Tìm các từ vựng thuộc bài học đã xuất bản mà học sinh chưa từng học
+    // Tìm các từ vựng thuộc bài học đã xuất bản trong đúng khối lớp mà học sinh chưa từng học
     const unreviewedVocabularies = await prisma.vocabulary.findMany({
       where: {
         id: { notIn: reviewedVocabIds },
-        lesson: {
-          status: 'PUBLISHED',
-          ...(topicId ? { topicId } : {}),
-        },
+        lesson: lessonTopicWhere,
       },
       include: {
         lesson: {

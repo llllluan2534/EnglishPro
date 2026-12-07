@@ -1,4 +1,5 @@
 import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import { notFound, redirect } from 'next/navigation'
 import LessonClient from './LessonClient'
@@ -42,19 +43,27 @@ export default async function LessonPage({
   }
 
   const resolvedParams = await Promise.resolve(params)
-  const data = await getLessonData(resolvedParams.topicId, resolvedParams.lessonId)
+  const [data, fixedGrade] = await Promise.all([
+    getLessonData(resolvedParams.topicId, resolvedParams.lessonId),
+    getStudentFixedGrade(session.user),
+  ])
 
-  if (!data || !data.currentLesson || data.currentLesson.topicId !== resolvedParams.topicId) {
-    notFound()
+    if (
+      !data ||
+      !data.currentLesson ||
+      data.currentLesson.topicId !== resolvedParams.topicId ||
+      (fixedGrade !== null && data.topic.grade !== fixedGrade)
+    ) {
+      notFound()
+    }
+
+    return (
+      <div className="min-h-screen bg-[#FBF6EC]">
+        <LessonClient
+          topic={data.topic}
+          currentLesson={data.currentLesson}
+          userId={session.user.id}
+        />
+      </div>
+    )
   }
-
-  return (
-    <div className="min-h-screen bg-[#FBF6EC]">
-      <LessonClient 
-        topic={data.topic} 
-        currentLesson={data.currentLesson} 
-        userId={session.user.id} 
-      />
-    </div>
-  )
-}

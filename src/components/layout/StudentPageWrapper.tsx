@@ -12,7 +12,8 @@ export default function StudentPageWrapper({ children }: { children: React.React
     pathname.startsWith('/practice') || 
     pathname.startsWith('/flashcards') || 
     pathname.startsWith('/exam') || 
-    pathname.startsWith('/leaderboard')
+    pathname.startsWith('/leaderboard') ||
+    pathname.startsWith('/progress')
   ) {
     return <div className="w-full min-h-full">{children}</div>
   }

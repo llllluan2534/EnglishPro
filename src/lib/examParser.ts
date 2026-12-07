@@ -787,10 +787,10 @@ export function parseExamText(rawText: string): ParsedQuestion[] {
         } else if (rawQ.instruction.length < 100) {
           questionText = rawQ.instruction
         } else {
-          questionText = `Choose the correct answer for Question ${rawQ.num}.`
+          questionText = `Question ${rawQ.num}: Choose the correct answer.`
         }
       } else {
-        questionText = `Choose the correct answer for Question ${rawQ.num}.`
+        questionText = `Question ${rawQ.num}: Choose the correct answer.`
       }
     }
 
@@ -835,7 +835,7 @@ export function parseExamText(rawText: string): ParsedQuestion[] {
     }
 
     // Đảm bảo mọi câu hỏi (bao gồm 12-19, 31-40) đều có "Question X: " nếu trong nội dung chưa có
-    if (!questionText.toLowerCase().includes(`question ${rawQ.num}`)) {
+    if (!questionText.toLowerCase().includes(`question ${rawQ.num}:`)) {
       questionText = `Question ${rawQ.num}: ${questionText}`
     }
 

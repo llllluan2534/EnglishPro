@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { Skill } from '@prisma/client'
 
 export async function GET(req: Request) {
@@ -17,10 +18,13 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Invalid skill parameter' }, { status: 400 })
     }
 
-    // Lấy các Topic có chứa Question với skill tương ứng
+    const fixedGrade = await getStudentFixedGrade(session.user)
+
+    // Lấy các Topic có chứa Question với skill tương ứng (khóa theo lớp của học sinh)
     const topics = await prisma.topic.findMany({
       where: {
         status: 'PUBLISHED',
+        ...(fixedGrade !== null ? { grade: fixedGrade } : {}),
         questions: {
           some: {
             skill: skillParam as Skill,

@@ -178,89 +178,145 @@ export default function ExamTakingPage({ params }: Props) {
   const unansweredCount = flatQuestions.length - answeredCount
 
   return (
-    <div className="min-h-screen bg-[#FBF6EC] pb-24" style={{ fontFamily: "'Inter', sans-serif" }}>
-      {/* Sticky Header Bar */}
-      <header className="sticky top-0 z-30 bg-[#FFFDF7] border-b-2 border-[#1D2B4F] px-4 md:px-8 py-3.5 shadow-sm">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/exam"
-              className="w-9 h-9 border-2 border-[#1D2B4F] bg-[#FBF6EC] flex items-center justify-center text-[#1D2B4F] hover:bg-[#E7DEC9] transition-colors shrink-0 shadow-[2px_2px_0_#1D2B4F]"
-              title="Thoát ra danh sách"
-            >
-              <ArrowLeft size={16} />
-            </Link>
-            <div className="overflow-hidden">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono font-bold tracking-widest text-[#C1432E] uppercase">
-                  Phòng thi trực tuyến
-                </span>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-[#4C7A6B] bg-[#DCE9E3] px-1.5 py-0.5 border border-[#4C7A6B]">
-                  <Save size={10} /> Tự động lưu nháp
-                </span>
-              </div>
-              <h1
-                className="text-base md:text-lg font-bold text-[#1D2B4F] truncate max-w-sm md:max-w-md"
-                style={{ fontFamily: "'Fraunces', serif" }}
+    <>
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+        :root{
+          --paper:#FBF6EC; --paper-line:#E7DEC9; --ink:#1D2B4F; --ink-soft:#6B7A94;
+          --red:#C1432E; --gold:#E3A73B; --green:#4C7A6B; --card:#FFFDF7;
+        }
+        .studio-exam-take {
+          background:var(--paper);
+          background-image:linear-gradient(var(--paper-line) 1px, transparent 1px);
+          background-size:100% 34px;
+          font-family:'Inter',sans-serif;
+          color:var(--ink);
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+        }
+        .studio-exam-take * { box-sizing:border-box; }
+        .studio-exam-take .page {
+          max-width:1180px;
+          width: 100%;
+          margin:0 auto;
+          padding:20px 32px 60px 96px;
+          position:relative;
+          flex: 1;
+          min-height: 100vh;
+        }
+        .studio-exam-take .margin-rule {
+          position:absolute; left:56px; top:0; bottom:0; width:2px; background:var(--red); opacity:.55; pointer-events: none;
+        }
+        .studio-exam-take .margin-rule::before {
+          content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
+        }
+        html[data-sidebar-collapsed="true"] .studio-exam-take .page {
+          margin-left: 0 !important;
+          margin-right: auto !important;
+          max-width: 1440px !important;
+          padding-left: 72px !important;
+        }
+        html[data-sidebar-collapsed="true"] .studio-exam-take .margin-rule {
+          left: 36px !important;
+        }
+        @media (max-width:860px){
+          .studio-exam-take .page {padding-left:56px; padding-right:20px;}
+          .studio-exam-take .margin-rule {left:24px;}
+        }
+        @media (max-width:640px){
+          .studio-exam-take .page {padding:16px 14px 48px 30px !important;}
+          .studio-exam-take .margin-rule {left:14px !important; opacity:.35 !important;}
+        }
+        `,
+        }}
+      />
+
+      <div className="studio-exam-take">
+        <div className="page">
+          <div className="margin-rule" />
+
+          {/* Compact Header Bar inside Studio Page */}
+          <header className="sticky top-0 z-20 bg-[#FFFDF7] border-2 border-[#1D2B4F] px-4 py-2.5 mb-3 shadow-[3px_3px_0_#E7DEC9] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Link
+                href="/exam"
+                className="w-8 h-8 border-2 border-[#1D2B4F] bg-[#FBF6EC] flex items-center justify-center text-[#1D2B4F] hover:bg-[#E7DEC9] transition-colors shrink-0 shadow-[2px_2px_0_#1D2B4F]"
+                title="Thoát ra danh sách"
               >
-                {exam.title}
-              </h1>
+                <ArrowLeft size={15} />
+              </Link>
+              <div className="overflow-hidden">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono font-bold tracking-widest text-[#C1432E] uppercase">
+                    Phòng thi trực tuyến
+                  </span>
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-[#4C7A6B] bg-[#DCE9E3] px-1.5 py-0.5 border border-[#4C7A6B]">
+                    <Save size={10} /> Tự động lưu nháp
+                  </span>
+                </div>
+                <h1
+                  className="text-sm md:text-base font-bold text-[#1D2B4F] truncate max-w-xs md:max-w-md"
+                  style={{ fontFamily: "'Fraunces', serif" }}
+                >
+                  {exam.title}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 md:gap-4">
+              <ExamTimer
+                durationMinutes={exam.duration}
+                startedAt={startedAt}
+                onTimeUp={handleTimeUp}
+                isPaused={isSubmitting}
+              />
+
+              <button
+                onClick={() => setShowSubmitModal(true)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-[#C1432E] text-white font-mono font-bold text-xs border-2 border-[#1D2B4F] hover:bg-[#A53826] transition-all shadow-[2px_2px_0_#1D2B4F] active:shadow-none cursor-pointer"
+                style={{ fontFamily: "'JetBrains Mono', monospace" }}
+              >
+                <Send size={14} />
+                <span>Nộp bài</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Main Workspace Layout */}
+          <div className="space-y-3">
+            {/* Top Horizontal Question Palette */}
+            <div>
+              <ExamProgress
+                questions={flatQuestions.map((q) => ({
+                  id: q.id,
+                  questionId: q.questionId,
+                  globalIndex: q.globalIndex,
+                }))}
+                currentIndex={safeIndex}
+                answers={answers}
+                flaggedIds={flaggedIds}
+                onSelectQuestion={(idx) => handleSetIndex(idx)}
+              />
+            </div>
+
+            {/* Bottom: Current Question Form */}
+            <div>
+              <ExamQuestion
+                question={currentQuestion}
+                totalQuestions={flatQuestions.length}
+                selectedAnswer={answers[currentQuestion.questionId]}
+                isFlagged={flaggedIds.has(currentQuestion.questionId)}
+                onSelectAnswer={handleSelectAnswer}
+                onToggleFlag={handleToggleFlag}
+                onPrev={() => handleSetIndex(Math.max(0, safeIndex - 1))}
+                onNext={() => handleSetIndex(Math.min(flatQuestions.length - 1, safeIndex + 1))}
+              />
             </div>
           </div>
-
-          <div className="flex items-center gap-3 md:gap-5">
-            <ExamTimer
-              durationMinutes={exam.duration}
-              startedAt={startedAt}
-              onTimeUp={handleTimeUp}
-              isPaused={isSubmitting}
-            />
-
-            <button
-              onClick={() => setShowSubmitModal(true)}
-              className="flex items-center gap-2 px-5 py-2.5 bg-[#C1432E] text-white font-mono font-bold text-xs md:text-sm border-2 border-[#1D2B4F] hover:bg-[#A53826] transition-all shadow-[2px_2px_0_#1D2B4F] active:shadow-none cursor-pointer"
-              style={{ fontFamily: "'JetBrains Mono', monospace" }}
-            >
-              <Send size={15} />
-              <span>Nộp bài</span>
-            </button>
-          </div>
         </div>
-      </header>
-
-      {/* Main Workspace Layout */}
-      <main className="max-w-7xl mx-auto px-4 md:px-8 pt-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8 items-start">
-          {/* Left Column: Current Question */}
-          <div>
-            <ExamQuestion
-              question={currentQuestion}
-              totalQuestions={flatQuestions.length}
-              selectedAnswer={answers[currentQuestion.questionId]}
-              isFlagged={flaggedIds.has(currentQuestion.questionId)}
-              onSelectAnswer={handleSelectAnswer}
-              onToggleFlag={handleToggleFlag}
-              onPrev={() => handleSetIndex(Math.max(0, safeIndex - 1))}
-              onNext={() => handleSetIndex(Math.min(flatQuestions.length - 1, safeIndex + 1))}
-            />
-          </div>
-
-          {/* Right Column: Question Palette */}
-          <div className="sticky top-24">
-            <ExamProgress
-              questions={flatQuestions.map((q) => ({
-                id: q.id,
-                questionId: q.questionId,
-                globalIndex: q.globalIndex,
-              }))}
-              currentIndex={safeIndex}
-              answers={answers}
-              flaggedIds={flaggedIds}
-              onSelectQuestion={(idx) => handleSetIndex(idx)}
-            />
-          </div>
-        </div>
-      </main>
+      </div>
 
       {/* Confirmation Modal before Submit */}
       {showSubmitModal && (
@@ -321,6 +377,6 @@ export default function ExamTakingPage({ params }: Props) {
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

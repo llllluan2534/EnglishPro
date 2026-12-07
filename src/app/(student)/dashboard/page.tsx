@@ -27,10 +27,19 @@ async function getDashboardData(userId: string) {
     prisma.userXP.findUnique({ where: { userId } }),
     prisma.streak.findUnique({ where: { userId } }),
     prisma.flashcardReview.count({
-      where: { userId, nextReviewAt: { lte: new Date() } },
+      where: {
+        userId,
+        nextReviewAt: { lte: new Date() },
+        ...(user?.grade
+          ? { vocabulary: { lesson: { topic: { grade: user.grade } } } }
+          : {}),
+      },
     }),
     prisma.topic.findMany({
-      where: { status: 'PUBLISHED' },
+      where: {
+        status: 'PUBLISHED',
+        ...(user?.grade ? { grade: user.grade } : {}),
+      },
       orderBy: [{ grade: 'asc' }, { order: 'asc' }],
       take: 4,
       include: {
@@ -59,10 +68,11 @@ async function getDashboardData(userId: string) {
       take: 3,
       orderBy: { xpReward: 'asc' }
     }),
-    // Đề thi được giao đích danh cho học sinh này (theo userId hoặc theo grade)
+    // Đề thi được giao đích danh cho học sinh này (chỉ trong khối lớp của học sinh)
     prisma.exam.findMany({
       where: {
         status: 'PUBLISHED',
+        ...(user?.grade ? { grade: user.grade } : {}),
         assignedTo: {
           some: {
             OR: [
@@ -136,6 +146,7 @@ async function getDashboardData(userId: string) {
   const weeklyXPGrowth = xpGrowthResult._sum.amount ?? (userXP?.weeklyXP ?? 0)
 
   return {
+    userGrade: user?.grade ?? null,
     userXP,
     streak,
     dueCount,
@@ -152,6 +163,7 @@ export default async function DashboardPage() {
   if (!session?.user) return null
 
   const {
+    userGrade,
     userXP,
     streak,
     dueCount,
@@ -170,7 +182,7 @@ export default async function DashboardPage() {
   const today = new Date()
   const days = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
   const dayName = days[today.getDay()]
-  
+
   // Calculate week number
   const startDate = new Date(today.getFullYear(), 0, 1)
   const daysPassed = Math.floor((today.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000))
@@ -556,8 +568,11 @@ export default async function DashboardPage() {
 
           <div className="hero">
             <div>
-              <div className="eyebrow">{dayName} &middot; Tuần {weekNumber}</div>
-              <h1>Sẵn sàng tỏa sáng<br/>hôm nay chứ, <em>{firstName}</em>?</h1>
+              <div className="eyebrow">
+                {dayName} &middot; Tuần {weekNumber}
+                {userGrade ? ` · Khối lớp ${userGrade}` : ''}
+              </div>
+              <h1>Sẵn sàng tỏa sáng<br />hôm nay chứ, <em>{firstName}</em>?</h1>
               <p>Mỗi ngày ôn thêm một chút, nền tảng của bạn đang vững hơn từng ngày. Giữ vững phong độ nhé.</p>
             </div>
             <div className="stamp">
@@ -608,7 +623,7 @@ export default async function DashboardPage() {
           <div className="cols">
             <section>
               <div className="section-head">
-                <h2>Lộ trình học tập</h2>
+                <h2>Lộ trình học tập{userGrade ? ` · Lớp ${userGrade}` : ''}</h2>
                 <Link href="/learn">Xem toàn bộ &rarr;</Link>
               </div>
               <div className="topics">
@@ -699,11 +714,10 @@ export default async function DashboardPage() {
                   {displayBadges.map((badge, idx) => (
                     <div key={idx} className="ach-item">
                       <div
-                        className={`ach-badge ${
-                          badge.isEarned
+                        className={`ach-badge ${badge.isEarned
                             ? 'bg-[#DCE9E3] text-[#4C7A6B] shadow-[2px_2px_0_#4C7A6B]'
                             : 'bg-[#FBF6EC] text-[#6B7A94] shadow-[2px_2px_0_#D8CDAE]'
-                        }`}
+                          }`}
                       >
                         {badge.iconText}
                       </div>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { requireAuth } from '@/lib/auth-helpers'
+import { requireAuth, getStudentFixedGrade } from '@/lib/auth-helpers'
 import { examSubmitSchema } from '@/lib/validations/exam.schema'
 import { gradeExamSubmission } from '@/lib/grading'
 import { addXP, updateStreak } from '@/lib/gamification'
@@ -63,6 +63,17 @@ export async function POST(
     const isStudent = user.role === 'STUDENT'
 
     if (isStudent) {
+      const fixedGrade = await getStudentFixedGrade(user)
+      if (fixedGrade !== null && exam.grade !== fixedGrade) {
+        return NextResponse.json(
+          {
+            error: `Đề thi này thuộc Lớp ${exam.grade}, không nằm trong khối lớp của bạn.`,
+            code: 'GRADE_MISMATCH',
+          },
+          { status: 403 }
+        )
+      }
+
       // Kiểm tra hạn nộp bài (cho phép grace period 2 phút phòng độ trễ mạng)
       if (exam.endAt && now.getTime() > new Date(exam.endAt).getTime() + 2 * 60 * 1000) {
         return NextResponse.json(

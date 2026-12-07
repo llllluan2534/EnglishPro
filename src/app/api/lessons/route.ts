@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { requireAuth } from '@/lib/auth-helpers'
+import { requireAuth, getStudentFixedGrade } from '@/lib/auth-helpers'
 import { lessonFilterSchema } from '@/lib/validations/lesson.schema'
 import { Prisma } from '@prisma/client'
 
@@ -22,24 +22,26 @@ export async function GET(req: NextRequest) {
     }
 
     const { grade, skill, topicId, difficulty, search, page, limit } = parsed.data
+    const fixedGrade = await getStudentFixedGrade(user)
+    const effectiveGrade = fixedGrade ?? grade
     const skip = (page - 1) * limit
 
     const where: Prisma.LessonWhereInput = {
       status: 'PUBLISHED',
       topic: {
         status: 'PUBLISHED',
-        ...(grade ? { grade } : {}),
+        ...(effectiveGrade ? { grade: effectiveGrade } : {}),
       },
       ...(topicId ? { topicId } : {}),
       ...(skill ? { skill } : {}),
       ...(difficulty ? { difficulty } : {}),
       ...(search
         ? {
-            OR: [
-              { title: { contains: search, mode: 'insensitive' } },
-              { description: { contains: search, mode: 'insensitive' } },
-            ],
-          }
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { description: { contains: search, mode: 'insensitive' } },
+          ],
+        }
         : {}),
     }
 

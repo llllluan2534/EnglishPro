@@ -1,4 +1,6 @@
 import FlashCardDeck from '@/components/learn/FlashCardDeck'
+import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 
@@ -7,20 +9,23 @@ export default async function FlashcardsPage({
 }: {
   searchParams: Promise<{ topicId?: string }>
 }) {
-  const resolvedParams = await searchParams
-  const selectedTopicId = resolvedParams?.topicId
+  const [session, resolvedParams] = await Promise.all([auth(), searchParams])
+  const fixedGrade = await getStudentFixedGrade(session?.user)
+  const rawTopicId = resolvedParams?.topicId
 
-  // Fetch topics that contain vocabulary words
+  // Fetch topics that contain vocabulary words (khóa cố định theo khối lớp của học sinh)
   const topics = await prisma.topic.findMany({
     where: {
       status: 'PUBLISHED',
+      ...(fixedGrade !== null ? { grade: fixedGrade } : {}),
       lessons: {
         some: {
+          status: 'PUBLISHED',
           vocabularies: { some: {} }
         }
       }
     },
-    orderBy: { order: 'asc' },
+    orderBy: [{ grade: 'asc' }, { order: 'asc' }],
     select: {
       id: true,
       title: true,
@@ -30,6 +35,12 @@ export default async function FlashcardsPage({
       }
     }
   })
+
+  // Chỉ chấp nhận topicId nằm trong danh sách chủ đề của khối lớp học sinh
+  const selectedTopicId =
+    rawTopicId && topics.some((t) => t.id === rawTopicId)
+      ? rawTopicId
+      : undefined
 
   return (
     <>
@@ -123,7 +134,9 @@ export default async function FlashcardsPage({
         <div className="page">
           <div className="margin-rule"></div>
           <div className="page-head">
-            <div className="eyebrow">Bộ nhớ dài hạn</div>
+            <div className="eyebrow">
+              Bộ nhớ dài hạn{fixedGrade !== null ? ` · Khối lớp ${fixedGrade}` : ''}
+            </div>
             <h1>Ôn tập <em>Flashcard</em></h1>
             <p>Hệ thống sử dụng thuật toán Spaced Repetition để đưa từ vựng vào trí nhớ dài hạn.</p>
           </div>
@@ -133,11 +146,10 @@ export default async function FlashcardsPage({
             <span className="text-[#6B7A94] uppercase tracking-wider mr-2 text-[11px]">Chủ đề:</span>
             <Link
               href="/flashcards"
-              className={`px-3.5 py-1.5 border-2 transition-all ${
-                !selectedTopicId
+              className={`px-3.5 py-1.5 border-2 transition-all ${!selectedTopicId
                   ? 'bg-[#1D2B4F] text-[#FFFDF7] border-[#1D2B4F] shadow-[2px_2px_0_#C1432E]'
                   : 'bg-[#FFFDF7] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F]'
-              }`}
+                }`}
             >
               Tất cả thẻ cần ôn
             </Link>
@@ -147,11 +159,10 @@ export default async function FlashcardsPage({
                 <Link
                   key={t.id}
                   href={`/flashcards?topicId=${t.id}`}
-                  className={`px-3.5 py-1.5 border-2 transition-all ${
-                    active
+                  className={`px-3.5 py-1.5 border-2 transition-all ${active
                       ? 'bg-[#1D2B4F] text-[#FFFDF7] border-[#1D2B4F] shadow-[2px_2px_0_#C1432E]'
                       : 'bg-[#FFFDF7] text-[#6B7A94] border-[#E7DEC9] hover:border-[#1D2B4F]'
-                  }`}
+                    }`}
                 >
                   {t.title}
                 </Link>

@@ -84,6 +84,15 @@ export default function ProgressPage() {
            .studio-progress .margin-rule::before {
              content:''; position:absolute; left:-5px; top:0; width:12px; height:12px; border-radius:50%; background:var(--red);
            }
+           html[data-sidebar-collapsed="true"] .studio-progress .page {
+             margin-left: 0 !important;
+             margin-right: auto !important;
+             max-width: 1440px !important;
+             padding-left: 72px !important;
+           }
+           html[data-sidebar-collapsed="true"] .studio-progress .margin-rule {
+             left: 36px !important;
+           }
            .studio-progress .eyebrow {
              font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--red); font-weight:700; display:flex; align-items:center; gap:10px; margin-bottom:10px;
            }

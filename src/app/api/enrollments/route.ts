@@ -1,4 +1,5 @@
 import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 
@@ -33,6 +34,14 @@ export async function POST(req: Request) {
 
     if (!topic) {
       return NextResponse.json({ error: 'Topic not found or not published' }, { status: 404 })
+    }
+
+    const fixedGrade = await getStudentFixedGrade(session.user)
+    if (fixedGrade !== null && topic.grade !== fixedGrade) {
+      return NextResponse.json(
+        { error: `Chủ đề này thuộc Lớp ${topic.grade}, không nằm trong chương trình Lớp ${fixedGrade} của bạn.` },
+        { status: 403 }
+      )
     }
 
     // Đăng ký topic

@@ -360,7 +360,7 @@ export default function CreateExamForm({ availableQuestions, initialExam }: Crea
       type: 'MULTIPLE_CHOICE',
       difficulty: 'MEDIUM',
       points: 1,
-      text: '',
+      text: `Question ${questions.length + 1}: `,
       options: [
         { text: '', isCorrect: true, order: 0 },
         { text: '', isCorrect: false, order: 1 },
@@ -1719,7 +1719,7 @@ A. values*  B. table manners  C. strengthen  D. pick up`}
                             rows={2}
                             value={q.text}
                             onChange={e => handleUpdateQuestion(qIdx, 'text', e.target.value)}
-                            placeholder="Enter question text in English..."
+                            placeholder={`Question ${qIdx + 1}: ...`}
                             className="w-full px-3.5 py-2.5 bg-[#FBF6EC] border-2 border-[#1D2B4F] text-xs font-medium focus:outline-none focus:bg-white leading-relaxed"
                           />
                           {/<u>|\*\*|\*/.test(q.text) && (

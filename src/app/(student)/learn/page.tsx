@@ -1,4 +1,5 @@
 import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 
@@ -18,9 +19,9 @@ async function getTopicsWithProgress(gradeFilter?: string, userId?: string) {
           id: true,
           progress: userId
             ? {
-                where: { userId, isCompleted: true },
-                select: { isCompleted: true },
-              }
+              where: { userId, isCompleted: true },
+              select: { isCompleted: true },
+            }
             : false,
         },
       },
@@ -51,10 +52,12 @@ export default async function LearnPage({
     Promise.resolve(searchParams),
   ])
 
-  const userGrade = session?.user?.grade ? String(session.user.grade) : undefined
-  // Nếu học sinh chưa chọn bộ lọc grade trên URL thì mặc định lọc theo lớp của học sinh (hoặc hiện tất cả nếu chọn ALL)
+  const fixedGrade = await getStudentFixedGrade(session?.user)
+  const userGrade = fixedGrade ? String(fixedGrade) : undefined
+  const isLockedToGrade = fixedGrade !== null
+  // Học sinh bị khóa cố định theo khối lớp đã đăng ký, không thể chuyển sang lớp khác
   const rawGradeParam = resolvedSearchParams?.grade
-  const activeGrade = rawGradeParam ?? (userGrade || 'ALL')
+  const activeGrade = isLockedToGrade ? userGrade! : (rawGradeParam ?? 'ALL')
 
   const topics = await getTopicsWithProgress(activeGrade, session?.user?.id)
 
@@ -185,32 +188,40 @@ export default async function LearnPage({
             </div>
           </div>
 
-          <div className="filter-row">
-            <Link
-              href="/learn?grade=ALL"
-              className={activeGrade === 'ALL' ? 'filter-chip active' : 'filter-chip'}
-            >
-              Tất cả khối
-            </Link>
-            <Link
-              href="/learn?grade=10"
-              className={activeGrade === '10' ? 'filter-chip active' : 'filter-chip'}
-            >
-              Lớp 10 {userGrade === '10' ? '★' : ''}
-            </Link>
-            <Link
-              href="/learn?grade=11"
-              className={activeGrade === '11' ? 'filter-chip active' : 'filter-chip'}
-            >
-              Lớp 11 {userGrade === '11' ? '★' : ''}
-            </Link>
-            <Link
-              href="/learn?grade=12"
-              className={activeGrade === '12' ? 'filter-chip active' : 'filter-chip'}
-            >
-              Lớp 12 {userGrade === '12' ? '★' : ''}
-            </Link>
-          </div>
+          {isLockedToGrade ? (
+            <div className="filter-row">
+              <span className="filter-chip active" style={{ cursor: 'default' }}>
+                CHƯƠNG TRÌNH CỐ ĐỊNH · LỚP {userGrade}
+              </span>
+            </div>
+          ) : (
+            <div className="filter-row">
+              <Link
+                href="/learn?grade=ALL"
+                className={activeGrade === 'ALL' ? 'filter-chip active' : 'filter-chip'}
+              >
+                Tất cả khối
+              </Link>
+              <Link
+                href="/learn?grade=10"
+                className={activeGrade === '10' ? 'filter-chip active' : 'filter-chip'}
+              >
+                Lớp 10
+              </Link>
+              <Link
+                href="/learn?grade=11"
+                className={activeGrade === '11' ? 'filter-chip active' : 'filter-chip'}
+              >
+                Lớp 11
+              </Link>
+              <Link
+                href="/learn?grade=12"
+                className={activeGrade === '12' ? 'filter-chip active' : 'filter-chip'}
+              >
+                Lớp 12
+              </Link>
+            </div>
+          )}
 
           <div className="topics-grid">
             {topics.length > 0 ? (
@@ -238,8 +249,12 @@ export default async function LearnPage({
               ))
             ) : (
               <div className="empty">
-                <p>Hiện chưa có chủ đề nào phù hợp cho bộ lọc này.</p>
-                {activeGrade !== 'ALL' && (
+                  <p>
+                    {isLockedToGrade
+                      ? `Hiện chưa có chủ đề bài học nào được công bố cho Lớp ${userGrade}.`
+                      : 'Hiện chưa có chủ đề nào phù hợp cho bộ lọc này.'}
+                  </p>
+                {!isLockedToGrade && activeGrade !== 'ALL' && (
                   <Link
                     href="/learn?grade=ALL"
                     className="inline-block mt-4 px-4 py-2 bg-[#1D2B4F] text-white font-mono text-xs font-bold"

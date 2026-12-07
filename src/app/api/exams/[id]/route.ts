@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
+import { getStudentFixedGrade } from '@/lib/auth-helpers'
 
 export async function GET(
   req: Request,
@@ -54,16 +55,20 @@ export async function GET(
 
     // Chỉ áp dụng hạn chế cho học sinh (giáo viên và admin luôn có thể xem/test đề)
     if (isStudent) {
+      const fixedGrade = await getStudentFixedGrade(session.user)
+
+      // 0. Kiểm tra khối lớp cố định của học sinh
+      if (fixedGrade !== null && exam.grade !== fixedGrade) {
+        return NextResponse.json({
+          error: `Đề thi này thuộc Lớp ${exam.grade}, chỉ dành cho học sinh Lớp ${exam.grade}.`,
+          code: 'GRADE_MISMATCH',
+        }, { status: 403 })
+      }
+
       // 1. Kiểm tra quyền truy cập (assignedTo)
       if (!exam.isPublic && exam.assignedTo.length > 0) {
-        // Lấy thông tin khối lớp của học sinh từ DB
-        const userDb = await prisma.user.findUnique({
-          where: { id: session.user.id },
-          select: { grade: true },
-        })
-
         const isAssignedToUser = exam.assignedTo.some(a => a.userId === session.user.id)
-        const isAssignedToGrade = userDb?.grade ? exam.assignedTo.some(a => a.grade === userDb.grade) : false
+        const isAssignedToGrade = fixedGrade ? exam.assignedTo.some(a => a.grade === fixedGrade) : false
 
         if (!isAssignedToUser && !isAssignedToGrade) {
           return NextResponse.json({

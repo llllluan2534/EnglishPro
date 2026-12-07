@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { requireAuth } from '@/lib/auth-helpers'
+import { requireAuth, getStudentFixedGrade } from '@/lib/auth-helpers'
 import { Prisma } from '@prisma/client'
 
 export async function GET(req: NextRequest) {
@@ -13,37 +13,35 @@ export async function GET(req: NextRequest) {
     const type = searchParams.get('type')
 
     const isStudent = user.role === 'STUDENT'
-    let userGrade = user.grade ?? null
-
-    if (isStudent && userGrade === null) {
-      const dbUser = await prisma.user.findUnique({
-        where: { id: user.id },
-        select: { grade: true },
-      })
-      userGrade = dbUser?.grade ?? null
-    }
+    const fixedGrade = await getStudentFixedGrade(user)
+    const effectiveGrade =
+      fixedGrade !== null
+        ? fixedGrade
+        : grade && grade !== 'ALL'
+          ? parseInt(grade)
+          : undefined
 
     const where: Prisma.ExamWhereInput = {
       status: 'PUBLISHED',
-      ...(grade && grade !== 'ALL' ? { grade: parseInt(grade) } : {}),
+      ...(effectiveGrade ? { grade: effectiveGrade } : {}),
       ...(type && type !== 'ALL' ? { type: type as any } : {}),
       // Học sinh chỉ thấy đề công khai HOẶC đề được giao cho mình / khối lớp của mình
       ...(isStudent
         ? {
-            OR: [
-              { isPublic: true },
-              {
-                assignedTo: {
-                  some: {
-                    OR: [
-                      { userId: user.id },
-                      ...(userGrade ? [{ grade: userGrade }] : []),
-                    ],
-                  },
+          OR: [
+            { isPublic: true },
+            {
+              assignedTo: {
+                some: {
+                  OR: [
+                    { userId: user.id },
+                    ...(fixedGrade ? [{ grade: fixedGrade }] : []),
+                  ],
                 },
               },
-            ],
-          }
+            },
+          ],
+        }
         : {}),
     }
 
@@ -86,8 +84,8 @@ export async function GET(req: NextRequest) {
 
       const bestAttempt = totalAttempts > 0
         ? exam.attempts.reduce((prev, current) =>
-            (current.score ?? 0) > (prev.score ?? 0) ? current : prev
-          )
+          (current.score ?? 0) > (prev.score ?? 0) ? current : prev
+        )
         : null
 
       const latestAttempt = exam.attempts[0] || null

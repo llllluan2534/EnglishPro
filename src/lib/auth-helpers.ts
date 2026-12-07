@@ -1,4 +1,5 @@
 import { auth } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 import { Role } from '@prisma/client'
 import { NextResponse } from 'next/server'
 
@@ -8,6 +9,27 @@ export interface AuthenticatedUser {
   email?: string | null
   role: Role
   grade?: number | null
+}
+
+/**
+ * Lấy khối lớp cố định của tài khoản học sinh (10, 11 hoặc 12).
+ * - Chỉ áp dụng cho role STUDENT; trả về null cho TEACHER/ADMIN.
+ * - Luôn ưu tiên đọc từ DB để đảm bảo đồng bộ ngay cả khi session cũ chưa có grade
+ *   hoặc khi admin cập nhật khối lớp cho học sinh.
+ */
+export async function getStudentFixedGrade(
+  user?: { id?: string | null; role?: Role | string | null; grade?: number | null } | null
+): Promise<number | null> {
+  if (!user?.id || user.role !== 'STUDENT') {
+    return null
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { grade: true },
+  })
+
+  return dbUser?.grade ?? user.grade ?? null
 }
 
 /**
